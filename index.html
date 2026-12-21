@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>Visor de planos PDF</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header id="barra">
+  <button id="abrir" class="principal" title="Abrir PDF (Ctrl+O)">Abrir PDF</button>
+  <span id="nombre"></span>
+  <div id="controles" hidden>
+    <div class="grupo">
+      <button id="anterior" aria-label="Página anterior">‹</button>
+      <input id="pagina" inputmode="numeric" aria-label="Ir a la página" value="1">
+      <span id="total"></span>
+      <button id="siguiente" aria-label="Página siguiente">›</button>
+    </div>
+    <div class="grupo">
+      <button id="menos" aria-label="Alejar">−</button>
+      <output id="zoom">100 %</output>
+      <button id="mas" aria-label="Acercar">+</button>
+      <button id="ancho" title="Ajustar al ancho (2)">Ancho</button>
+      <button id="entera" title="Página entera (0)">Entera</button>
+    </div>
+    <button id="verTiempos" aria-pressed="false" title="Mostrar tiempos (T)">Tiempos</button>
+  </div>
+</header>
+<main id="vista">
+  <canvas id="lienzo" tabindex="0" aria-label="Documento"></canvas>
+  <div id="riel" hidden><div id="pulgar"></div></div>
+  <dl id="tiempos" hidden></dl>
+  <section id="inicio">
+    <h1>Arrastra aquí un PDF</h1>
+    <p>o usa el botón Abrir. El archivo se procesa en tu equipo y no se envía a ningún sitio.</p>
+  </section>
+  <p id="aviso" role="status" hidden></p>
+</main>
+<dialog id="dlgClave">
+  <form method="dialog">
+    <label for="clave" id="textoClave">Este PDF pide contraseña</label>
+    <input id="clave" type="password" autocomplete="off">
+    <div class="acciones"><button value="no" formnovalidate>Cancelar</button><button value="si" class="principal">Abrir</button></div>
+  </form>
+</dialog>
+<input id="archivo" type="file" accept="application/pdf,.pdf" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>
