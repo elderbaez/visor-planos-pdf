@@ -69,9 +69,10 @@ export class Motor {
     this.x.lineas_finas(si ? 1 : 0);
   }
 
-  /** Punto del dibujo más cercano a menos de `r`: [x, y, tipo] o null. */
-  iman(n, x, y, r) {
-    const p = this.x.iman(n, x, y, r) >>> 0;
+  /** Punto del dibujo más cercano a menos de `r`: [x, y, tipo] o null.
+   *  `tipos`: suma de 1 extremo, 2 cruce, 4 punto medio y 8 línea. */
+  iman(n, x, y, r, tipos = 15) {
+    const p = this.x.iman(n, x, y, r, tipos) >>> 0;
     return p ? Array.from(new Float64Array(this.x.memory.buffer, p, 3)) : null;
   }
 

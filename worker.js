@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js?v=2";
+import { Motor } from "./motor.js?v=3";
 
 const TROZO = 16 << 20;
 let motor = null;
@@ -63,7 +63,7 @@ async function atender(m) {
     }
     // Lo que piden las herramientas de medir y dibujar.
     case "calentar": return { iman: motor.iman(m.pagina, -1e6, -1e6, 1) };
-    case "iman": return { iman: motor.iman(m.pagina, m.x, m.y, m.r) };
+    case "iman": return { iman: motor.iman(m.pagina, m.x, m.y, m.r, m.tipos) };
     case "escalas": return { escalas: motor.escalas(m.pagina) };
     case "anotar": {
       const cola = motor.anotar(m.lote);

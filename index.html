@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:">
 <title>Visor de planos PDF</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="estilos.css?v=2">
-<script src="arranque.js?v=2"></script>
+<link rel="stylesheet" href="estilos.css?v=3">
+<script src="arranque.js?v=3"></script>
 </head>
 <body>
 <header id="barra">
@@ -32,13 +32,6 @@
   </div>
 </header>
 <div id="opciones" hidden>
-  <button id="escala">Sin escala</button>
-  <button id="finas" aria-pressed="false" title="Pintar todas las líneas con el grosor mínimo">Líneas finas</button>
-  <button id="iman" aria-pressed="true" title="Pegarse a extremos, cruces y líneas del plano (Alt lo suelta un momento)">Imán</button>
-  <button id="orto" aria-pressed="false" title="Trazar cada 45° (o mantén Mayús)">Orto</button>
-  <button id="lupa" aria-pressed="true" title="Ampliar lo que hay bajo el puntero al marcar puntos">Lupa</button>
-  <button id="verPanel" aria-pressed="false" title="Ver totales y exportar">Mediciones</button>
-  <hr>
   <span id="pista"></span>
   <label id="campoMedida" hidden>Medida <input id="medida" autocomplete="off" placeholder="3,5" title="3,5 · 3,5&lt;45 · 4x3"> <span id="unidadMedida"></span></label>
   <button id="terminar" class="principal" hidden>Terminar</button>
@@ -47,6 +40,11 @@
   <div id="colores" hidden></div>
   <label id="campoGrosor" hidden>Grosor <select id="grosor"></select></label>
   <label id="campoTam" hidden>Letra <select id="tamTexto"><option>6</option><option>9</option><option>12</option><option>18</option><option>28</option><option>48</option></select></label>
+  <div id="campoLupa" class="grupo" hidden>
+    <span class="segmentos" role="group" aria-label="Forma"><button id="formaRect" title="Zona y recuadro rectangulares" aria-label="Rectangular"></button><button id="formaCirculo" title="Zona y recuadro circulares" aria-label="Circular"></button></span>
+    <label>Zoom <input id="aumento" type="range" min="2" max="8" step="1" value="3"> <b id="verAumento">×3</b></label>
+    <label><input id="guias" type="checkbox" checked> <span>Guías</span></label>
+  </div>
   <label id="campoCotas" hidden><input id="cotas" type="checkbox" checked> <span>Cotas</span></label>
   <button id="editarTexto" hidden>Editar texto</button>
   <button id="borrar" hidden title="Borrar (Supr)">Borrar</button>
@@ -71,6 +69,19 @@
     <button id="excel">Exportar a Excel (CSV)</button>
   </aside>
 </div>
+<footer id="estado" hidden>
+  <button id="escala">Sin escala</button>
+  <span class="hueco"></span>
+  <button id="orto" class="icono" data-icono="orto" aria-pressed="false" title="Orto: solo horizontal y vertical (F8, o mantén Mayús)" aria-label="Orto"></button>
+  <span class="doble"><button id="polar" class="icono" data-icono="polar" aria-pressed="true" aria-label="Rastreo polar"></button><button id="polarMenu" class="flecha" data-icono="menu" aria-haspopup="menu" aria-expanded="false" title="Ángulo del rastreo polar" aria-label="Ángulo del rastreo polar"></button></span>
+  <span class="doble"><button id="iman" class="icono" data-icono="iman" aria-pressed="true" aria-label="Referencia a objetos"></button><button id="imanMenu" class="flecha" data-icono="menu" aria-haspopup="menu" aria-expanded="false" title="Qué puntos busca la referencia a objetos" aria-label="Tipos de referencia a objetos"></button></span>
+  <button id="rastreo" class="icono" data-icono="rastreo" aria-pressed="true" title="Rastreo de referencias: para un momento sobre un punto y alinéate con él (F11)" aria-label="Rastreo de referencias"></button>
+  <i class="separa"></i>
+  <button id="grosores" class="icono" data-icono="grosores" aria-pressed="true" title="Mostrar grosor de línea" aria-label="Mostrar grosor de línea"></button>
+  <button id="lupa" class="icono" data-icono="lupa" aria-pressed="false" title="Ampliador que sigue al cursor al marcar puntos" aria-label="Ampliador del cursor"></button>
+  <i class="separa"></i>
+  <button id="verPanel" class="icono" data-icono="verPanel" aria-pressed="false" title="Mediciones: totales y exportar a Excel" aria-label="Mediciones"></button>
+</footer>
 <dialog id="dlgClave">
   <form method="dialog">
     <label for="clave" id="textoClave">Este PDF pide contraseña</label>
@@ -106,6 +117,7 @@
   </form>
 </dialog>
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=2"></script>
+<div id="menu" role="menu" hidden></div>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

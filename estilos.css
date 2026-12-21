@@ -45,6 +45,33 @@ input, select, textarea { font: inherit; color: inherit; background: transparent
 button:disabled { opacity: .4; cursor: default; }
 input[type="checkbox"] { min-height: 0; width: 16px; height: 16px; accent-color: var(--acento); vertical-align: -3px; }
 select { background: var(--barra); }
+#estado { flex: none; display: flex; align-items: center; gap: 2px; height: 37px; padding: 0 8px calc(env(safe-area-inset-bottom)); overflow-x: auto; background: var(--barra); border-top: 1px solid var(--linea); scrollbar-width: none; }
+#estado::-webkit-scrollbar { display: none; }
+#estado > * { flex: none; }
+#estado .hueco { flex: 1; }
+#estado .separa { width: 1px; height: 20px; margin: 0 6px; background: var(--linea); }
+#estado button { min-height: 30px; height: 30px; border-color: transparent; }
+#estado .icono { width: 34px; min-width: 34px; padding: 0; display: grid; place-items: center; color: var(--suave); }
+#estado .icono svg { width: 20px; height: 20px; }
+#estado button:hover { border-color: var(--linea); }
+#estado .icono[aria-pressed="true"] { color: var(--acento); background: color-mix(in srgb, var(--acento) 14%, transparent); }
+#estado .doble { display: flex; }
+#estado .flecha { width: 16px; min-width: 16px; padding: 0; display: grid; place-items: center; color: var(--suave); }
+#estado .flecha svg { width: 14px; height: 14px; }
+#escala { margin-right: 8px; }
+#menu { position: fixed; z-index: 5; min-width: 200px; padding: 6px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+#menu p { margin: 2px 8px 6px; color: var(--suave); font-size: 12px; }
+#menu button { display: block; width: 100%; text-align: left; border-color: transparent; padding-left: 30px; position: relative; }
+#menu button:hover { background: color-mix(in srgb, var(--acento) 10%, transparent); }
+#menu button[aria-checked="true"]::before { content: "✓"; position: absolute; left: 10px; color: var(--acento); font-weight: 700; }
+.segmentos { display: inline-flex; }
+.segmentos button { width: 32px; padding: 0; display: grid; place-items: center; border-radius: 0; }
+.segmentos button:first-child { border-radius: 6px 0 0 6px; }
+.segmentos button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.segmentos button svg { width: 18px; height: 18px; }
+.segmentos button[aria-pressed="true"] { background: var(--acento); color: var(--sobre); }
+#aumento { width: 90px; vertical-align: middle; accent-color: var(--acento); min-height: 0; }
+#verAumento { font-variant-numeric: tabular-nums; }
 #archivo { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
 #opciones { flex: none; display: flex; align-items: center; gap: 8px; height: 45px; padding: 0 12px; overflow-x: auto; overflow-y: hidden; background: var(--barra); border-bottom: 1px solid var(--linea); scrollbar-width: none; }
 #opciones::-webkit-scrollbar { display: none; }
@@ -107,6 +134,10 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
   button, input, select { min-height: 40px; }
   input, select, textarea { font-size: 16px; }
   #opciones { height: 53px; }
+  #estado { height: 47px; }
+  #estado button { min-height: 40px; height: 40px; }
+  #estado .icono { width: 42px; min-width: 42px; }
+  #estado .flecha { width: 22px; min-width: 22px; }
   #herramientas { width: 53px; }
   #herramientas button { width: 44px; height: 42px; }
   .color { min-width: 34px; width: 34px; min-height: 34px; height: 34px; }
@@ -117,7 +148,7 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
   #controles { width: 100%; justify-content: space-between; gap: 8px; }
   #entera, #ancho { display: none; }
   #cuerpo { flex-direction: column-reverse; position: relative; }
-  #herramientas { width: 100%; flex-direction: row; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); overflow-x: auto; border-right: 0; border-top: 1px solid var(--linea); }
+  #herramientas { width: 100%; flex-direction: row; padding: 4px 6px; overflow-x: auto; border-right: 0; border-top: 1px solid var(--linea); }
   #herramientas hr { width: 1px; height: 24px; margin: 0 3px; }
   #panel { position: absolute; right: 0; top: 0; bottom: 60px; z-index: 1; width: min(264px, 80%); }
 }

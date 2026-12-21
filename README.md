@@ -6,7 +6,11 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Contar** elementos por grupos, con totales y exportación a Excel (CSV).
 - **Dibujar** líneas, rectángulos, círculos, flechas, texto y a mano alzada, marcando puntos o escribiendo medidas
   como en CAD: `3,5`, `3,5<45` (ángulo), `4x3` (en cada eje).
-- **Resaltar** a mano o por zonas, e **imán**, **orto**, **lupa** y **líneas finas** (sin grosores).
+- **Resaltar** a mano o por zonas.
+- **Lupa de detalle**: amplía una zona del plano en un recuadro (×2 a ×8, rectangular o circular, con guías) que se
+  coloca donde se quiera. En el PDF guardado va en vector.
+- **Barra de estado** como en CAD: orto (F8), rastreo polar (F10), referencia a objetos con sus tipos (F3), rastreo
+  de referencias (F11), grosor de línea y ampliador del cursor.
 - **Guardar PDF** añade las anotaciones al final del archivo como anotaciones estándar; el original no se modifica.
   Mientras tanto se guardan solas en el navegador.
 

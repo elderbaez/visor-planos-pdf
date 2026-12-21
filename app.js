@@ -1,5 +1,5 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=2";
+import { crearHerramientas } from "./herramientas.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -19,7 +19,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=2";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=3";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -61,7 +61,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=2", { type: "module" });
+  const w = new Worker("worker.js?v=3", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -148,7 +148,7 @@ async function abrirArchivo(archivo, clave = "") {
   archivoActual = archivo;
   peticionAbrir = peticion;
   maquetar();
-  for (const id of ["controles", "riel", "opciones", "herramientas"]) $(id).hidden = false;
+  for (const id of ["controles", "riel", "opciones", "herramientas", "estado"]) $(id).hidden = false;
   herr.abrir(archivo);
   $("total").textContent = "/ " + n.toLocaleString("es");
   modo = "ancho";
@@ -200,7 +200,7 @@ function maquetar() {
 function volverAlInicio() {
   cerrar();
   $("inicio").hidden = false;
-  for (const id of ["controles", "riel", "tiempos", "opciones", "herramientas", "panel"]) $(id).hidden = true;
+  for (const id of ["controles", "riel", "tiempos", "opciones", "herramientas", "panel", "estado"]) $(id).hidden = true;
   $("nombre").textContent = "";
   document.title = "Visor de planos PDF";
   pedirDibujo();
@@ -520,7 +520,7 @@ function deVista(p, u, v) {
 }
 
 const herr = crearHerramientas({
-  lienzo, avisar, geo, enVista, origen, visibles, pintarHojas,
+  lienzo, avisar, geo, enVista, deVista, origen, visibles, pintarHojas,
   redibujar: pedirDibujo,
   pagina: paginaActual,
   get doc() { return doc; },
@@ -558,13 +558,14 @@ const herr = crearHerramientas({
   },
 });
 
+// Botón "Mostrar grosor de línea", como en CAD: apagado, todo se pinta con el trazo mínimo.
 function verFinas(si) {
   finas = si;
   try { localStorage.setItem("visor-finas", String(si)); } catch { /* navegación privada */ }
-  $("finas").setAttribute("aria-pressed", String(si));
+  $("grosores").setAttribute("aria-pressed", String(!si));
   pedirDibujo();
 }
-$("finas").onclick = () => verFinas(!finas);
+$("grosores").onclick = () => { verFinas(!finas); avisar(`Grosor de línea: ${finas ? "desactivado" : "activado"}`, 1500); };
 try { if (localStorage.getItem("visor-finas") === "true") verFinas(true); } catch { /* navegación privada */ }
 new ResizeObserver(medir).observe($("vista"));
 

@@ -93,6 +93,41 @@ function redondo([x, y], r) {
   ];
 }
 
+/** Rectángulo de esquinas redondeadas (radio `k`). */
+function redondeado([x0, y0, x1, y1], k) {
+  k = Math.min(k, (x1 - x0) / 2, (y1 - y0) / 2);
+  const c = k * 0.44772;
+  return [["m", x0 + k, y0], ["l", x1 - k, y0], ["c", x1 - c, y0, x1, y0 + c, x1, y0 + k], ["l", x1, y1 - k],
+    ["c", x1, y1 - c, x1 - c, y1, x1 - k, y1], ["l", x0 + k, y1], ["c", x0 + c, y1, x0, y1 - c, x0, y1 - k],
+    ["l", x0, y0 + k], ["c", x0, y0 + c, x0 + c, y0, x0 + k, y0], ["h"]];
+}
+
+/** Zona y recuadro ampliado de una lupa de detalle: pts = [esquina, esquina, centro del recuadro]. */
+export function lupaDe(a) {
+  const [q0, , q2] = esquinas(a.pts), k = a.aumento ?? 3, circ = a.forma === "circulo";
+  const an = q2[0] - q0[0], al = q2[1] - q0[1], Z = [q0[0] + an / 2, q0[1] + al / 2], C = a.pts[2] ?? Z;
+  const R = Math.min(an, al) / 2, w = circ ? 2 * R * k : an * k, h = circ ? 2 * R * k : al * k;
+  return { k, circ, Z, C, R, zona: [q0[0], q0[1], q2[0], q2[1]], caja: [C[0] - w / 2, C[1] - h / 2, C[0] + w / 2, C[1] + h / 2] };
+}
+
+/** Líneas guía entre la zona y el recuadro: tangentes exteriores en los
+ *  círculos; en los rectángulos, las esquinas del lado que se enfrenta. */
+function guias(g) {
+  const dx = g.C[0] - g.Z[0], dy = g.C[1] - g.Z[1], d = Math.hypot(dx, dy);
+  if (d < 1e-6) return [];
+  if (g.circ) {
+    const t0 = Math.atan2(dy, dx), q = (g.R - g.R * g.k) / d;
+    if (Math.abs(q) > 1) return [];
+    const t = Math.acos(q);
+    return [t0 - t, t0 + t].map((f) => [[g.Z[0] + g.R * Math.cos(f), g.Z[1] + g.R * Math.sin(f)], [g.C[0] + g.R * g.k * Math.cos(f), g.C[1] + g.R * g.k * Math.sin(f)]]);
+  }
+  const [zx0, zy0, zx1, zy1] = g.zona, [cx0, cy0, cx1, cy1] = g.caja;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx > 0 ? [[[zx1, zy0], [cx0, cy0]], [[zx1, zy1], [cx0, cy1]]] : [[[zx0, zy0], [cx1, cy0]], [[zx0, zy1], [cx1, cy1]]];
+  }
+  return dy > 0 ? [[[zx0, zy1], [cx0, cy0]], [[zx1, zy1], [cx1, cy0]]] : [[[zx0, zy0], [cx0, cy1]], [[zx1, zy0], [cx1, cy1]]];
+}
+
 /** Trazados y textos de una anotación. `giro` = giro de la hoja en radianes;
  *  `w`, `tam` = grosor y letra efectivos; `min` = tramo más corto con rótulo;
  *  `num` = número de orden de un conteo. */
@@ -156,7 +191,7 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
     case "conteo": {
       P(redondo(p[0], tam * 0.75), { trazo: "#ffffff", w: w * 0.8, relleno: c });
       centrado(p[0], [String(num)]);
-      const claro = c === "#ffe600" || c === "#7dea8b";
+      const claro = ["#f4c84a", "#ffe600", "#7dea8b"].includes(c);
       Object.assign(r[r.length - 1], { color: claro ? "#111111" : "#ffffff", fondo: false, tam: tam * (num > 99 ? 0.6 : 0.85) });
       break;
     }
@@ -201,6 +236,17 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
     case "resalte":
       P(camino(esquinas(p), true), { trazo: null, relleno: c, mult: true });
       break;
+    case "detalle": {
+      // Como la lupa del generador de reportes: zona punteada, guías y recuadro ampliado.
+      const g = lupaDe(a), borde = g.circ ? redondo(g.C, g.R * g.k) : redondeado(g.caja, w * 1.5);
+      if (a.guias !== false) for (const [A, B] of guias(g)) P(camino([A, B]), { w: w * 0.7, dash: [w * 2, w * 2], alfa: 0.75 });
+      P(g.circ ? redondo(g.Z, g.R) : camino(esquinas(p), true), { dash: [w * 3, w * 2] });
+      P(borde, { trazo: null, relleno: "#ffffff" });
+      // La propia hoja, ampliada ×k alrededor de la zona y llevada al recuadro.
+      r.push({ t: "Z", d: borde, k: g.k, de: g.Z, a: g.C });
+      P(borde);
+      break;
+    }
     case "texto": {
       const u = arriba(giro);
       a.texto.split("\n").forEach((s, i) => {

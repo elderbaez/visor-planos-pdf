@@ -1,8 +1,8 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, numero, recorrido, rgb, simplificar, trazos, valor } from "./geometria.js?v=2";
+import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, trazos, valor } from "./geometria.js?v=3";
 
-const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // como la lupa de AECTOUR
-const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#ffe600", "#7dea8b"];
+const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
+const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
 
 // n = nombre, k = tecla, max = puntos con los que acaba, min = mínimo si es abierta
 const T = {
@@ -13,16 +13,17 @@ const T = {
   conteo: { n: "Contar elementos", k: "n", clase: "contar", max: 1, pista: "Ponle nombre y toca cada elemento." },
   linea: { n: "Línea", k: "l", clase: "dibujar", max: 2, pista: "Marca los extremos o escribe la medida." },
   polilinea: { n: "Polilínea", k: "p", clase: "dibujar", min: 2, pista: "Marca cada vértice y termina con Intro." },
-  rect: { n: "Rectángulo", k: "r", clase: "dibujar", max: 2, pista: "Marca dos esquinas o escribe ancho x alto." },
+  rect: { n: "Rectángulo", k: "r", clase: "dibujar", max: 2, caja: true, pista: "Marca dos esquinas o escribe ancho x alto." },
   circulo: { n: "Círculo", k: "o", clase: "dibujar", max: 2, pista: "Marca centro y borde, o escribe el radio." },
   flecha: { n: "Flecha", k: "f", clase: "dibujar", max: 2, pista: "Marca el origen y la punta." },
   lapiz: { n: "Lápiz", k: "b", clase: "dibujar", libre: true, pista: "Dibuja a mano alzada." },
   texto: { n: "Texto", k: "t", clase: "dibujar", max: 1, pista: "Toca donde quieras escribir." },
   marcador: { n: "Marcador fluorescente", k: "h", clase: "resaltar", libre: true, pista: "Pasa el marcador por encima." },
-  resalte: { n: "Resaltar una zona", k: "z", clase: "resaltar", max: 2, pista: "Marca dos esquinas de la zona." },
+  resalte: { n: "Resaltar una zona", k: "x", clase: "resaltar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona." },
+  detalle: { n: "Lupa de detalle", k: "z", clase: "detallar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona que quieres ampliar." },
   calibrar: { n: "Calibrar", clase: "medir", max: 2, pista: "Marca los extremos de una medida que conozcas." },
 };
-const ORDEN = ["mano", "", "distancia", "cadena", "area", "conteo", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "", "marcador", "resalte"];
+const ORDEN = ["mano", "", "distancia", "cadena", "area", "conteo", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "", "marcador", "resalte", "", "detalle"];
 const ICONOS = {
   mano: '<path d="M5 3l14 8-6 2-3 6z"/>',
   distancia: '<path d="M4 7v10M20 7v10M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/>',
@@ -38,12 +39,23 @@ const ICONOS = {
   texto: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
   marcador: '<path d="M9 13l-3 3v2h4l2-2M9 13l6-9 5 3-6 10zM4 21h16"/>',
   resalte: '<path d="M4 7h16v10H4z" fill="currentColor" fill-opacity=".3"/>',
+  detalle: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20M10.5 7.5v6M7.5 10.5h6"/>',
+  orto: '<path d="M5 4v15h15"/><path d="M5 12h7v7" opacity=".55"/>',
+  polar: '<path d="M4 19h16M4 19L16.5 6.5"/><path d="M11 19a7 7 0 0 0-2-4.9" /><path d="M4 19L19 12" stroke-dasharray="1.5 2.5"/>',
+  iman: '<path d="M4 20l8-8"/><path d="M12 4h8v8h-8z"/>',
+  rastreo: '<path d="M3 12h18M12 3v18" stroke-dasharray="2 2.5"/><path d="M9.5 9.5h5v5h-5z"/>',
+  grosores: '<path d="M4 6h16" stroke-width="1"/><path d="M4 12h16" stroke-width="2.6"/><path d="M4 18.5h16" stroke-width="4.4"/>',
+  lupa: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v4M12 13.5v4M6.5 12h4M13.5 12h4"/>',
+  verPanel: '<path d="M17 5H7l6 7-6 7h10"/>',
+  menu: '<path d="M8 10l4 4 4-4"/>',
+  formaRect: '<path d="M5 6h14v12H5z"/>',
+  formaCirculo: '<circle cx="12" cy="12" r="7.5"/>',
   deshacer: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/>',
   rehacer: '<path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/>',
 };
-const icono = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
+export const icono = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
 
-const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText" };
+const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText", detalle: "Stamp" };
 const NOMBRE = { distancia: "Distancia", cadena: "Recorrido", area: "Área", conteo: "Conteo" };
 const CON_COTAS = ["cadena", "area", "linea", "polilinea", "rect", "circulo"];
 const A_MANO = ["lapiz", "marcador"];
@@ -65,10 +77,14 @@ export function crearHerramientas(v) {
   const { lienzo } = v;
   let herr = "mano", lista = [], pasado = [], futuro = [], escalas = {}, clave = "", id = 1;
   let sel = null, curso = null, cursor = null, gesto = null, turno = Promise.resolve();
-  let iman = leer("iman", true), lupa = leer("lupa", true), orto = false, mayus = false, alt = false, boli = false;
-  let detectando = new Map(), detalle = null, pidiendoDetalle = false;
-  const color = { medir: "#0b5cd5", contar: "#d3222a", dibujar: "#d3222a", resaltar: "#ffe600" };
-  let grosor = 1, tam = 9, anchoMarca = 12, cotas = true, grupo = "", grupoConteo = "Elemento";
+  // Ayudas al dibujo, como en la barra de estado de un programa de CAD.
+  let iman = leer("iman", true), tipos = leer("tipos", 15), orto = leer("orto", false), polar = leer("polar", true);
+  let paso = leer("paso", 45), rastreo = leer("rastreo", true), lupa = leer("lupa", matchMedia("(pointer: coarse)").matches);
+  let mayus = false, alt = false, boli = false, rastro = [], adquiriendo = null;
+  let detectando = new Map();
+  const color = { medir: "#0b5cd5", contar: "#d3222a", dibujar: "#d3222a", resaltar: "#ffe600", detallar: "#f4c84a" };
+  let grosor = 1, grosorDetalle = 2, tam = 9, anchoMarca = 12, cotas = true, grupo = "", grupoConteo = "Elemento";
+  let aumento = 3, forma = "rect", conGuias = true;
 
   // ---------- Documento, historial y autoguardado ----------
 
@@ -79,8 +95,10 @@ export function crearHerramientas(v) {
     escalas = g?.escalas ?? {};
     pasado = []; futuro = [];
     sel = curso = cursor = gesto = null;
-    detalle?.bmp.close();
-    detalle = null;
+    rastro = [];
+    for (const D of nitidos.values()) D.bmp.close();
+    nitidos.clear();
+    pidiendo.clear();
     detectando = new Map();
     id = lista.reduce((m, a) => Math.max(m, a.id), 0) + 1;
     elegir("mano");
@@ -197,6 +215,7 @@ export function crearHerramientas(v) {
     if (curso) terminar(true);
     herr = h;
     curso = gesto = cursor = null;
+    rastro = [];
     if (h !== "mano") sel = null;
     if (T[h].clase && v.doc) {
       const p = v.pagina();
@@ -209,6 +228,7 @@ export function crearHerramientas(v) {
   function nueva(p, pts) {
     const k = T[herr].clase, a = { id: 0, tipo: herr, pag: p, pts, color: color[k], grosor, tam };
     if (herr === "marcador") a.grosor = anchoMarca;
+    if (herr === "detalle") Object.assign(a, { grosor: grosorDetalle, aumento, forma, guias: conGuias });
     if (k === "medir" || k === "dibujar") a.escala = escalaDe(p);
     if (k === "medir") a.grupo = grupo;
     if (herr === "conteo") a.grupo = grupoConteo;
@@ -225,9 +245,17 @@ export function crearHerramientas(v) {
 
   function acabar(a) {
     curso = null;
+    rastro = [];
     if (a.pts.length > 1 && recorrido(a.pts) * v.cam.z < 3) return refrescar(); // toque sin querer
     if (a.tipo === "calibrar") { elegir("mano"); return abrirEscala(a); }
     if (a.tipo === "texto") return escribir(a);
+    if (a.tipo === "detalle") {
+      // Como en el generador de reportes: queda elegida para colocar el recuadro.
+      const b = { ...colocar(a), id: id++ };
+      herr = "mano";
+      sel = b.id;
+      return poner([...lista, b]);
+    }
     a.id = id++;
     poner([...lista, a]);
   }
@@ -256,9 +284,14 @@ export function crearHerramientas(v) {
     refrescar();
   }
 
-  // ---------- Puntero: imán, orto y lupa ----------
+  // ---------- Puntero: imán, orto, polar, rastreo y lupa ----------
 
-  const conIman = () => iman && !alt && !T[herr].libre && !["resaltar", "contar"].includes(T[herr].clase) && herr !== "texto";
+  // Como en un programa de CAD: el imán (referencia a objetos) busca puntos del
+  // dibujo; orto y polar fijan la dirección desde el último punto, y el rastreo
+  // alinea con puntos del dibujo por los que se ha pasado.
+  const SIN_DIRECCION = ["rect", "resalte", "detalle", "conteo", "texto"];
+  const precisa = () => !T[herr].libre && !["resaltar", "contar", "detallar"].includes(T[herr].clase) && herr !== "texto";
+  const angulo = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 
   /** Punto de la hoja bajo (x, y), pegado al dibujo si procede. `espera`: ms que
    *  se le dan al imán; en un plano enorme, la primera vez necesita más de uno. */
@@ -267,31 +300,71 @@ export function crearHerramientas(v) {
     const pag = curso?.pag ?? gesto?.pag ?? crudo?.pag;
     if (pag == null) return null;
     const { pt } = crudo?.pag === pag ? crudo : v.aHoja(x, y, pag);
-    const base = curso?.pts[curso.pts.length - 1];
-    if (orto !== mayus && base) return { pag, pt: enOrto(pag, base, pt), tipo: "orto", x, y };
-    if (!conIman()) return { pag, pt, tipo: null, x, y };
-    const r = (tactil ? 22 : 12) / v.cam.z;
-    // Primero, los vértices de las propias anotaciones.
-    let m = null, dm = r * 0.8;
-    for (const a of lista) {
-      if (a.pag !== pag || a.id === gesto?.id || A_MANO.includes(a.tipo)) continue;
-      for (const q of a.tipo === "rect" ? esquinas(a.pts) : a.pts) {
-        const d = dist(q, pt);
-        if (d < dm) { dm = d; m = q; }
+    const plano = { pag, pt, tipo: null, x, y };
+    const movida = gesto?.id && lista.find((a) => a.id === gesto.id);
+    if (movida ? movida.tipo === "detalle" || gesto.vertice == null : !precisa()) return plano;
+    const r = (tactil ? 22 : 12) / v.cam.z, tol = r * 0.6;
+    const base = SIN_DIRECCION.includes(herr) ? null : curso?.pts[curso.pts.length - 1];
+    const fijo = !!base && orto !== mayus; // orto (o Mayús) manda sobre polar
+    let linea = null;
+    if (iman && !alt) {
+      // Primero los vértices de las propias anotaciones.
+      let m = null, dm = r * 0.8;
+      for (const a of (tipos & 1 ? lista : [])) {
+        if (a.pag !== pag || a.id === gesto?.id || A_MANO.includes(a.tipo) || a.tipo === "detalle") continue;
+        for (const q of a.tipo === "rect" ? esquinas(a.pts) : a.pts) {
+          const d = dist(q, pt);
+          if (d < dm) { dm = d; m = q; }
+        }
       }
+      if (curso?.tipo === "area" && curso.pts.length > 2 && dist(curso.pts[0], pt) < r) m = curso.pts[0];
+      if (m) return { pag, pt: m, tipo: 0, x, y };
+      // Con orto, "cercano" no: sacaría el punto de su dirección.
+      const pide = tipos & (fijo ? 7 : 15);
+      const s = pide && (await Promise.race([v.geo({ tipo: "iman", pagina: pag, x: pt[0], y: pt[1], r, tipos: pide }), new Promise((f) => setTimeout(f, espera))]));
+      if (s?.iman && s.iman[2] < 3) return { pag, pt: [s.iman[0], s.iman[1]], tipo: s.iman[2], x, y };
+      if (s?.iman) linea = s.iman;
     }
-    if (curso?.tipo === "area" && curso.pts.length > 2 && dist(curso.pts[0], pt) < r) m = curso.pts[0];
-    if (m) return { pag, pt: m, tipo: 0, x, y };
-    const s = await Promise.race([v.geo({ tipo: "iman", pagina: pag, x: pt[0], y: pt[1], r }), new Promise((f) => setTimeout(f, espera))]);
-    if (s?.iman) return { pag, pt: [s.iman[0], s.iman[1]], tipo: s.iman[2], x, y };
-    return { pag, pt, tipo: null, x, y };
+    // Direcciones: orto o polar desde el último punto, y horizontal y vertical desde los rastreados.
+    const g = v.giro(pag), dir = [];
+    if (base && dist(base, pt) > tol) {
+      const p = fijo ? Math.PI / 2 : (paso * Math.PI) / 180;
+      if (fijo || polar) dir.push({ o: base, f: g + Math.round((angulo(base, pt) - g) / p) * p, fijo });
+    }
+    if (rastreo) for (const q of rastro) if (q.pag === pag && dist(q.pt, pt) > tol) dir.push({ o: q.pt, f: g }, { o: q.pt, f: g + Math.PI / 2 });
+    const cerca = dir.map((c) => {
+      const u = [Math.cos(c.f), Math.sin(c.f)], t = (pt[0] - c.o[0]) * u[0] + (pt[1] - c.o[1]) * u[1], q = [c.o[0] + t * u[0], c.o[1] + t * u[1]];
+      return { ...c, u, q, d: dist(q, pt) };
+    }).filter((c) => c.fijo || c.d < tol).sort((a, b) => b.fijo - a.fijo || a.d - b.d);
+    if (cerca.length) {
+      const A = cerca[0];
+      for (const B of cerca.slice(1)) {
+        const det = A.u[0] * B.u[1] - A.u[1] * B.u[0];
+        if (Math.abs(det) < 1e-6) continue;
+        const s = ((B.o[0] - A.o[0]) * B.u[1] - (B.o[1] - A.o[1]) * B.u[0]) / det, q = [A.o[0] + s * A.u[0], A.o[1] + s * A.u[1]];
+        if (dist(q, A.q) < tol * 1.5) return { pag, pt: q, tipo: "guia", guias: [A.o, B.o], x, y };
+      }
+      return { pag, pt: A.q, tipo: "guia", guias: [A.o], x, y };
+    }
+    if (linea) return { pag, pt: [linea[0], linea[1]], tipo: 3, x, y };
+    return plano;
   }
 
-  /** Lleva `b` a la dirección múltiplo de 45° más cercana desde `a`. */
-  function enOrto(pag, a, b) {
-    const g = v.giro(pag), f0 = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    const f = Math.round((f0 - g) / (Math.PI / 4)) * (Math.PI / 4) + g, k = dist(a, b) * Math.cos(f0 - f);
-    return [a[0] + k * Math.cos(f), a[1] + k * Math.sin(f)];
+  /** Rastreo: parar un momento sobre un punto del dibujo lo deja marcado para alinearse con él. */
+  function adquirir(c) {
+    if (!rastreo || typeof c?.tipo !== "number" || c.tipo > 2) {
+      clearTimeout(adquiriendo?.t);
+      adquiriendo = null;
+      return;
+    }
+    if (adquiriendo && dist(adquiriendo.pt, c.pt) < 1e-6) return;
+    clearTimeout(adquiriendo?.t);
+    adquiriendo = { pt: c.pt, t: setTimeout(() => {
+      adquiriendo = null;
+      if (rastro.some((q) => q.pag === c.pag && dist(q.pt, c.pt) < 1e-6)) return;
+      rastro = [...rastro, { pag: c.pag, pt: c.pt }].slice(-4);
+      v.redibujar();
+    }, 350) };
   }
 
   // Solo interesa la última posición: las intermedias se saltan.
@@ -308,6 +381,7 @@ export function crearHerramientas(v) {
         const c = await apuntar(...s);
         if (!c || (herr === "mano" && !gesto) || (s[2] && !gesto)) continue;
         cursor = { ...c, tactil: s[2] };
+        adquirir(c);
         if (gesto?.id) arrastrar(c);
         v.redibujar();
       }
@@ -344,6 +418,13 @@ export function crearHerramientas(v) {
       curso = { ...nueva(c.pag, [c.pt]), libre: true };
       return true;
     }
+    // Resaltar una zona y la lupa de detalle se arrastran también con el dedo.
+    if (tactil && T[herr].caja && T[herr].sinLupa && !curso) {
+      gesto = { x, y, tactil: false };
+      seguir(x, y, true);
+      enCola(async () => { const q = await apuntar(x, y, true, 5000); if (q) marcar(q); });
+      return true;
+    }
     gesto = { x, y, tactil };
     // Con el dedo se afina mirando la lupa y se marca al levantarlo.
     if (tactil) seguir(x, y, true);
@@ -375,7 +456,7 @@ export function crearHerramientas(v) {
       const q = v.aHoja(c.x, c.y, g.pag).pt, dx = q[0] - g.desde[0], dy = q[1] - g.desde[1];
       pts = g.antes.pts.map((o) => [o[0] + dx, o[1] + dy]);
     }
-    lista = lista.map((o) => (o === a ? { ...a, pts } : o));
+    lista = lista.map((o) => (o === a ? (a.tipo === "detalle" ? sujetar({ ...a, pts }) : { ...a, pts }) : o));
   }
 
   function arriba(e) {
@@ -430,6 +511,10 @@ export function crearHerramientas(v) {
     if (a.tipo === "conteo") return dist(p[0], q) < tm * 0.75 + r / 2;
     if (a.tipo === "circulo") return Math.abs(dist(p[0], q) - dist(p[0], p[1])) < r || dist(p[0], q) < r;
     if (a.tipo === "resalte") return dentro(esquinas(p), q);
+    if (a.tipo === "detalle") {
+      const g = lupaDe(a), en = ([x0, y0, x1, y1]) => q[0] > x0 - r && q[0] < x1 + r && q[1] > y0 - r && q[1] < y1 + r;
+      return en(g.zona) || en(g.caja);
+    }
     if (a.tipo === "texto") {
       const g = v.giro(a.pag), dx = q[0] - p[0][0], dy = q[1] - p[0][1], L = a.texto.split("\n");
       const u = dx * Math.cos(g) + dy * Math.sin(g), w = dx * Math.sin(g) - dy * Math.cos(g);
@@ -463,20 +548,38 @@ export function crearHerramientas(v) {
     return r;
   }
 
+  /** Pasa el trazado al lienzo y devuelve su caja en pantalla. */
+  function trazar(ctx, d, S) {
+    const c = [Infinity, Infinity, -Infinity, -Infinity];
+    ctx.beginPath();
+    for (const [o, ...n] of d) {
+      const q = [];
+      for (let i = 0; i < n.length; i += 2) {
+        const [x, y] = S(n[i], n[i + 1]);
+        q.push(x, y);
+        c[0] = Math.min(c[0], x); c[1] = Math.min(c[1], y); c[2] = Math.max(c[2], x); c[3] = Math.max(c[3], y);
+      }
+      if (o === "h") ctx.closePath();
+      else if (o === "m") ctx.moveTo(...q);
+      else if (o === "l") ctx.lineTo(...q);
+      else ctx.bezierCurveTo(...q);
+    }
+    return c;
+  }
+
   function pintarUna(ctx, a, num) {
     const g = v.giro(a.pag), z = v.cam.z * v.dpr, S = (x, y) => v.aPantalla(a.pag, [x, y]);
     for (const t of trazos(a, { giro: g, num, ...efectivos(a) })) {
       ctx.save();
-      if (t.t === "P") {
-        ctx.beginPath();
-        for (const [o, ...n] of t.d) {
-          const q = [];
-          for (let i = 0; i < n.length; i += 2) q.push(...S(n[i], n[i + 1]));
-          if (o === "h") ctx.closePath();
-          else if (o === "m") ctx.moveTo(...q);
-          else if (o === "l") ctx.lineTo(...q);
-          else ctx.bezierCurveTo(...q);
-        }
+      if (t.t === "Z") {
+        const caja = trazar(ctx, t.d, S), [zx, zy] = S(...t.de), [cx, cy] = S(...t.a), d = v.dpr;
+        ctx.clip();
+        v.conCamara(t.k, zx / d, zy / d, cx / d, cy / d, () => {
+          v.pintarHojas();
+          nitido(ctx, "d" + a.id, a.pag, [Math.max(0, caja[0]), Math.max(0, caja[1]), Math.min(lienzo.width, caja[2]), Math.min(lienzo.height, caja[3])]);
+        });
+      } else if (t.t === "P") {
+        trazar(ctx, t.d, S);
         if (t.mult) ctx.globalCompositeOperation = "multiply";
         ctx.globalAlpha = t.alfa;
         ctx.lineCap = ctx.lineJoin = "round";
@@ -503,10 +606,16 @@ export function crearHerramientas(v) {
 
   function pintarTodas(ctx) {
     const [a, b] = v.visibles(), n = numeros();
-    for (const o of lista) if (o.pag >= a && o.pag <= b) pintarUna(ctx, o, n.get(o.id));
+    // Las lupas de detalle, encima de todo (como en el generador de reportes).
+    const orden = [...lista.filter((o) => o.tipo !== "detalle"), ...lista.filter((o) => o.tipo === "detalle")];
+    for (const o of orden) if (o.pag >= a && o.pag <= b) pintarUna(ctx, o, n.get(o.id));
+    for (const k of nitidos.keys()) {
+      if (k !== "lupa" && k !== "d0" && !lista.some((o) => "d" + o.id === k)) { nitidos.get(k).bmp.close(); nitidos.delete(k); }
+    }
     if (!curso) return;
     const pts = !curso.libre && cursor?.pag === curso.pag ? [...curso.pts, cursor.pt] : curso.pts;
-    if (pts.length > 1 || curso.libre) pintarUna(ctx, { ...curso, pts });
+    if (pts.length < 2 && !curso.libre) return;
+    pintarUna(ctx, curso.tipo === "detalle" ? colocar({ ...curso, pts }) : { ...curso, pts });
   }
 
   function pintar(ctx) {
@@ -518,22 +627,62 @@ export function crearHerramientas(v) {
       ctx.lineWidth = 2 * d;
       ctx.strokeStyle = "#0b5cd5";
       ctx.fillStyle = "#ffffff";
-      for (const q of A_MANO.includes(s.tipo) ? [s.pts[0], s.pts[s.pts.length - 1]] : s.pts) {
+      for (const [i, q] of (A_MANO.includes(s.tipo) ? [s.pts[0], s.pts[s.pts.length - 1]] : s.pts).entries()) {
         const [x, y] = v.aPantalla(s.pag, q);
         ctx.beginPath();
+        // El recuadro de la lupa se mueve con su punto amarillo.
+        if (s.tipo === "detalle" && i === 2) { ctx.save(); ctx.fillStyle = "#f4c84a"; ctx.strokeStyle = "#ffffff"; ctx.arc(x, y, 7 * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); continue; }
         ctx.rect(x - 5 * d, y - 5 * d, 10 * d, 10 * d);
         ctx.fill();
         ctx.stroke();
       }
       ctx.restore();
     }
+    pintarRastro(ctx);
     if (!cursor || (herr === "mano" && gesto?.vertice == null)) return;
-    if (lupa && !T[herr].libre) pintarLupa(ctx);
+    if (lupa && !T[herr].libre && !T[herr].sinLupa) pintarLupa(ctx);
     else marcaIman(ctx);
+  }
+
+  /** Puntos rastreados: una cruz pequeña en cada uno. */
+  function pintarRastro(ctx) {
+    const d = v.dpr;
+    ctx.save();
+    ctx.strokeStyle = "#0e9f4f";
+    ctx.lineWidth = 1.5 * d;
+    ctx.beginPath();
+    for (const q of rastro) {
+      const [x, y] = v.aPantalla(q.pag, q.pt);
+      ctx.moveTo(x - 5 * d, y); ctx.lineTo(x + 5 * d, y); ctx.moveTo(x, y - 5 * d); ctx.lineTo(x, y + 5 * d);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Marca según a qué se ha pegado el cursor, como en un programa de CAD. */
   function marcaIman(ctx) {
+    if (cursor?.tipo === "guia") {
+      // Líneas de alineación punteadas, que siguen un poco más allá del cursor.
+      const d = v.dpr, [x, y] = v.aPantalla(cursor.pag, cursor.pt);
+      ctx.save();
+      ctx.strokeStyle = "#0e9f4f";
+      ctx.lineWidth = d;
+      ctx.setLineDash([4 * d, 4 * d]);
+      ctx.beginPath();
+      for (const o of cursor.guias) {
+        const [ox, oy] = v.aPantalla(cursor.pag, o), l = Math.hypot(x - ox, y - oy) || 1, m = 60 * d;
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(x + ((x - ox) / l) * m, y + ((y - oy) / l) * m);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineWidth = 2 * d;
+      ctx.beginPath();
+      ctx.moveTo(x - 5 * d, y - 5 * d); ctx.lineTo(x + 5 * d, y + 5 * d); ctx.moveTo(x + 5 * d, y - 5 * d); ctx.lineTo(x - 5 * d, y + 5 * d);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     if (typeof cursor?.tipo !== "number") return;
     const d = v.dpr, [x, y] = v.aPantalla(cursor.pag, cursor.pt), r = 7 * d;
     ctx.save();
@@ -567,12 +716,15 @@ export function crearHerramientas(v) {
     ctx.shadowColor = "transparent";
     ctx.clip();
     // Se vuelve a pintar todo con la cámara acercada y corrida al centro de la lupa.
+    enLupa = true;
     v.conCamara(LUPA_AUMENTO, x, y, cx, cy, () => {
       v.pintarHojas();
-      pintarDetalle(ctx);
+      nitido(ctx, "lupa", cursor.pag, [(cx - r) * d, (cy - r) * d, (cx + r) * d, (cy + r) * d], r * d * 0.7);
       pintarTodas(ctx);
+      pintarRastro(ctx);
       marcaIman(ctx);
     });
+    enLupa = false;
     ctx.strokeStyle = "rgba(211,34,42,.9)";
     ctx.lineWidth = d;
     ctx.beginPath();
@@ -586,34 +738,63 @@ export function crearHerramientas(v) {
     ctx.strokeStyle = "#334155";
     ctx.lineWidth = 3 * d;
     ctx.stroke();
-    pedirDetalle();
   }
 
-  function pintarDetalle(ctx) {
-    const D = detalle;
-    if (!D || D.pag !== cursor.pag || D.finas !== v.finas) return;
-    const [ox, oy] = v.origen(D.pag), k = (v.cam.z * v.dpr) / D.zoom;
-    if (k < 0.4 || k > 2.5) return;
-    ctx.drawImage(D.bmp, ox + D.x * k, oy + D.y * k, D.bmp.width * k, D.bmp.height * k);
+  // ---------- Imagen nítida de las ampliaciones ----------
+
+  // El ampliador del cursor y las lupas de detalle piden al motor su trozo de
+  // hoja a la resolución a la que se ven; mientras llega, se estira lo que haya.
+  const nitidos = new Map(), pidiendo = new Set();
+  let enLupa = false;
+
+  /** Pinta (y si hace falta, pide) la parte de la hoja `pag` que cae en `caja`
+   *  (píxeles de pantalla), con la cámara del momento. */
+  function nitido(ctx, clave, pag, caja, margen = 0) {
+    const [ox, oy] = v.origen(pag), zoom = v.cam.z * v.dpr, [w, h] = v.tam(pag), D = nitidos.get(clave);
+    if (D?.pag === pag) {
+      const k = zoom / D.zoom;
+      if (k > 0.25 && k < 4) ctx.drawImage(D.bmp, ox + D.x * k, oy + D.y * k, D.bmp.width * k, D.bmp.height * k);
+    }
+    if (enLupa && clave !== "lupa") return; // dentro del ampliador se ven más pequeñas: no se piden
+    const W = Math.ceil(w * zoom), H = Math.ceil(h * zoom);
+    const corte = (m) => [Math.max(0, Math.floor(caja[0] - ox - m)), Math.max(0, Math.floor(caja[1] - oy - m)), Math.min(W, Math.ceil(caja[2] - ox + m)), Math.min(H, Math.ceil(caja[3] - oy + m))];
+    const [x0, y0, x1, y1] = corte(0);
+    if (x1 - x0 < 2 || y1 - y0 < 2 || pidiendo.has(clave)) return;
+    if (D?.pag === pag && D.zoom === zoom && D.finas === v.finas && x0 >= D.x && y0 >= D.y && x1 <= D.x + D.bmp.width && y1 <= D.y + D.bmp.height) return;
+    const [a, b, c, e] = corte(margen), doc = v.doc, finas = v.finas;
+    pidiendo.add(clave);
+    v.geo({ tipo: "pintar", pagina: pag, zoom, x: a, y: b, w: c - a, h: e - b, finas }).then((r) => {
+      pidiendo.delete(clave);
+      if (!r.bitmap) return;
+      if (v.doc !== doc) return r.bitmap.close();
+      nitidos.get(clave)?.bmp.close();
+      nitidos.set(clave, { pag, zoom, finas, x: a, y: b, bmp: r.bitmap });
+      v.redibujar();
+    });
   }
 
-  /** Pide al motor el trozo de debajo de la lupa a su resolución real. */
-  async function pedirDetalle() {
-    if (pidiendoDetalle || !cursor) return;
-    const pag = cursor.pag, zoom = v.cam.z * v.dpr * LUPA_AUMENTO, [w, h] = v.tam(pag), R = LUPA_RADIO * v.dpr;
-    const [cx, cy] = v.enVista(pag, v.aHoja(cursor.x, cursor.y, pag).pt).map((n) => n * zoom);
-    const caja = (M) => [Math.max(0, Math.floor(cx - M)), Math.max(0, Math.floor(cy - M)), Math.min(Math.ceil(w * zoom), Math.ceil(cx + M)), Math.min(Math.ceil(h * zoom), Math.ceil(cy + M))];
-    const n = caja(R), D = detalle;
-    if (n[2] - n[0] < 2 || n[3] - n[1] < 2) return;
-    if (D && D.pag === pag && D.zoom === zoom && D.finas === v.finas && n[0] >= D.x && n[1] >= D.y && n[2] <= D.x + D.bmp.width && n[3] <= D.y + D.bmp.height) return;
-    const [x, y, x1, y1] = caja(R * 1.7), doc = v.doc, finas = v.finas;
-    pidiendoDetalle = true;
-    const r = await v.geo({ tipo: "pintar", pagina: pag, zoom, x, y, w: x1 - x, h: y1 - y, finas });
-    pidiendoDetalle = false;
-    if (!r.bitmap || v.doc !== doc) return r.bitmap?.close();
-    detalle?.bmp.close();
-    detalle = { pag, zoom, finas, x, y, bmp: r.bitmap };
-    v.redibujar();
+  // ---------- Lupa de detalle ----------
+
+  /** Deja el recuadro ampliado dentro de la hoja: fuera no se vería en el PDF. */
+  function sujetar(a) {
+    const g = lupaDe(a), [w, h] = v.tam(a.pag);
+    const [p0, p1] = [[g.caja[0], g.caja[1]], [g.caja[2], g.caja[3]]].map((q) => v.enVista(a.pag, q)), [u, t] = v.enVista(a.pag, g.C);
+    const dentroDe = (x, m, L) => (m >= L ? L / 2 : cota(x, m / 2, L - m / 2));
+    const c = v.deVista(a.pag, dentroDe(u, Math.abs(p1[0] - p0[0]), w), dentroDe(t, Math.abs(p1[1] - p0[1]), h));
+    return { ...a, pts: [a.pts[0], a.pts[1], c] };
+  }
+
+  /** Primer sitio del recuadro: al lado de la zona, donde quepa. */
+  function colocar(a) {
+    const g = lupaDe({ ...a, pts: a.pts.slice(0, 2) }), [w, h] = v.tam(a.pag);
+    const [p0, p1] = [[g.zona[0], g.zona[1]], [g.zona[2], g.zona[3]]].map((q) => v.enVista(a.pag, q));
+    const u0 = Math.min(p0[0], p1[0]), u1 = Math.max(p0[0], p1[0]), t0 = Math.min(p0[1], p1[1]), t1 = Math.max(p0[1], p1[1]);
+    const W = g.circ ? 2 * g.R * g.k : (u1 - u0) * g.k, H = g.circ ? 2 * g.R * g.k : (t1 - t0) * g.k, aire = Math.max(12, 0.02 * w);
+    let pos = [u1 + aire + W / 2, (t0 + t1) / 2];
+    if (pos[0] + W / 2 > w) pos = [u0 - aire - W / 2, pos[1]];
+    if (pos[0] - W / 2 < 0) pos = [(u0 + u1) / 2, t1 + aire + H / 2];
+    if (pos[1] + H / 2 > h) pos = [(u0 + u1) / 2, t0 - aire - H / 2];
+    return sujetar({ ...a, pts: [a.pts[0], a.pts[1], v.deVista(a.pag, ...pos)] });
   }
 
   // ---------- Medida escrita, como en CAD ----------
@@ -648,8 +829,11 @@ export function crearHerramientas(v) {
     if (c && k === "z") { if (e.shiftKey) rehacer(); else deshacer(); return true; }
     if (c && k === "y") { rehacer(); return true; }
     if (c && k === "s") { guardar(); return true; }
+    const f = { F3: "iman", F8: "orto", F10: "polar", F11: "rastreo" }[e.key];
+    if (f) { conmutar(f); return true; }
     if (c || e.altKey) return false;
     if (e.key === "Escape") {
+      rastro = [];
       if (curso) { curso = null; $("medida").value = ""; refrescar(); }
       else if (sel) { sel = null; refrescar(); }
       else if (herr !== "mano") elegir("mano");
@@ -680,6 +864,7 @@ export function crearHerramientas(v) {
       L.push(["A", a.pag, SUBTIPO[a.tipo], rgb(a.color), limpio(a.texto), limpio(a.grupo), NOMBRE[a.tipo] ? a.tipo : "-", e.porPt, e.unidad, e.nombre, n.get(a.id) ?? 0, pts.flat().map(N).join(",")]);
       for (const t of trazos(a, { giro: v.giro(a.pag), num: n.get(a.id) })) {
         if (t.t === "P") L.push(["P", t.trazo ? rgb(t.trazo) : "-", N(t.w), t.dash ? t.dash.map(N).join(",") : "-", t.relleno ? rgb(t.relleno) : "-", t.alfa, t.mult ? 1 : 0, t.d.map(([o, ...q]) => [o, ...q.map(N)].join(" ")).join(" ")]);
+        else if (t.t === "Z") L.push(["Z", [t.k, t.a[0] - t.k * t.de[0], t.a[1] - t.k * t.de[1]].map(N).join(","), t.d.map(([o, ...q]) => [o, ...q.map(N)].join(" ")).join(" ")]);
         else L.push(["T", N(t.x), N(t.y), t.ang.toFixed(6), N(t.tam), rgb(t.color), t.al, t.fondo ? 1 : 0, limpio(t.texto)]);
       }
     }
@@ -775,7 +960,19 @@ export function crearHerramientas(v) {
     $("colores").append(b);
   }
   const alCambiar = (n, f) => { $(n).onchange = (e) => { f(e.target, elegida()); lienzo.focus(); }; };
-  alCambiar("grosor", (e, s) => { const n = +e.value; if (tipoActual() === "marcador") anchoMarca = n; else grosor = n; if (s) sustituir({ ...s, grosor: n }); });
+  alCambiar("grosor", (e, s) => {
+    const n = +e.value, t = tipoActual();
+    if (t === "marcador") anchoMarca = n; else if (t === "detalle") grosorDetalle = n; else grosor = n;
+    if (s) sustituir({ ...s, grosor: n });
+  });
+  // Lupa de detalle: forma, aumento y guías (editan la elegida, si hay).
+  const deLupa = (cambio) => { const s = elegida(); if (s?.tipo === "detalle") sustituir(sujetar({ ...s, ...cambio })); else refrescar(); };
+  for (const [b, f] of [["formaRect", "rect"], ["formaCirculo", "circulo"]]) {
+    $(b).innerHTML = icono(b);
+    $(b).onclick = () => { forma = f; deLupa({ forma: f }); };
+  }
+  $("aumento").oninput = (e) => { aumento = +e.target.value; $("verAumento").textContent = "×" + aumento; deLupa({ aumento }); };
+  alCambiar("guias", (e) => { conGuias = e.checked; deLupa({ guias: conGuias }); });
   alCambiar("tamTexto", (e, s) => { tam = +e.value; if (s) sustituir({ ...s, tam }); });
   alCambiar("cotas", (e, s) => { cotas = e.checked; if (s) sustituir({ ...s, cotas }); });
   $("grupo").onchange = (e) => {
@@ -801,9 +998,64 @@ export function crearHerramientas(v) {
   $("calibrar").onclick = () => { $("dlgEscala").close(); elegir("calibrar"); };
   $("cerrarEscala").onclick = () => $("dlgEscala").close();
   $("opciones").addEventListener("wheel", (e) => { if (!e.ctrlKey) $("opciones").scrollLeft += e.deltaY; }, { passive: true });
-  $("iman").onclick = () => { iman = !iman; anotar("iman", iman); refrescar(); };
-  $("lupa").onclick = () => { lupa = !lupa; anotar("lupa", lupa); refrescar(); };
-  $("orto").onclick = () => { orto = !orto; refrescar(); };
+  // ---------- Barra de estado (abajo, con iconos como en CAD) ----------
+
+  const NOMBRES = { iman: "Referencia a objetos", orto: "Orto", polar: "Rastreo polar", rastreo: "Rastreo de referencias", lupa: "Ampliador del cursor" };
+  const estados = { iman: () => iman, orto: () => orto, polar: () => polar, rastreo: () => rastreo, lupa: () => lupa };
+  function conmutar(n) {
+    const si = !estados[n]();
+    if (n === "iman") iman = si;
+    if (n === "rastreo") { rastreo = si; rastro = []; }
+    if (n === "lupa") lupa = si;
+    // Orto y polar no van juntos, como en CAD.
+    if (n === "orto") { orto = si; if (si) polar = false; }
+    if (n === "polar") { polar = si; if (si) orto = false; }
+    for (const k of ["iman", "orto", "polar", "rastreo", "lupa"]) anotar(k, estados[k]());
+    v.avisar(`${NOMBRES[n]}: ${si ? "activado" : "desactivado"}`, 1500);
+    refrescar();
+  }
+  for (const n of Object.keys(NOMBRES)) $(n).onclick = () => conmutar(n);
+  for (const b of document.querySelectorAll("#estado [data-icono]")) b.insertAdjacentHTML("afterbegin", icono(b.dataset.icono));
+
+  // Menús de las flechitas: tipos de punto del imán y ángulo del polar.
+  let menuDe = null;
+  function cerrarMenu() { $("menu").hidden = true; menuDe?.setAttribute("aria-expanded", "false"); menuDe = null; }
+  function abrirMenu(b, titulo, filas) {
+    if (menuDe === b) return cerrarMenu();
+    cerrarMenu();
+    menuDe = b;
+    b.setAttribute("aria-expanded", "true");
+    const m = $("menu");
+    const pintarlo = () => m.replaceChildren(crear("p", "", titulo), ...filas().map(([t, on, f]) => {
+      const o = boton(t, () => { f(); pintarlo(); refrescar(); });
+      o.setAttribute("role", "menuitemcheckbox");
+      o.setAttribute("aria-checked", String(on));
+      return o;
+    }));
+    pintarlo();
+    m.hidden = false;
+    const r = b.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, r.right - m.offsetWidth)) + "px";
+    m.style.bottom = innerHeight - r.top + 6 + "px";
+  }
+  addEventListener("pointerdown", (e) => { if (menuDe && !$("menu").contains(e.target) && !menuDe.contains(e.target)) cerrarMenu(); }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && menuDe) cerrarMenu(); });
+  const TIPOS = [[1, "Punto final"], [2, "Intersección"], [4, "Punto medio"], [8, "Cercano (sobre la línea)"]];
+  $("imanMenu").onclick = () => abrirMenu($("imanMenu"), "Referencia a objetos", () => TIPOS.map(([b, t]) => [t, !!(tipos & b), () => {
+    tipos ^= b;
+    if (!tipos) tipos = b; // al menos uno
+    iman = true;
+    anotar("tipos", tipos);
+    anotar("iman", true);
+  }]));
+  $("polarMenu").onclick = () => abrirMenu($("polarMenu"), "Ángulo del rastreo polar", () => [90, 45, 30, 15].map((n) => [`Cada ${n}°`, polar && paso === n, () => {
+    paso = n;
+    polar = true;
+    orto = false;
+    anotar("paso", n);
+    anotar("polar", true);
+    anotar("orto", false);
+  }]));
   $("guardar").onclick = guardar;
   $("excel").onclick = excel;
   $("verPanel").onclick = () => { $("panel").hidden = !$("panel").hidden; refrescar(); };
@@ -828,9 +1080,16 @@ export function crearHerramientas(v) {
     $("colores").hidden = !k || calibra;
     const c = s?.color ?? color[k];
     for (const b of $("colores").children) b.setAttribute("aria-pressed", String(b.dataset.c === c));
+    $("campoLupa").hidden = t !== "detalle";
+    const fm = s?.forma ?? forma, au = s?.aumento ?? aumento;
+    $("formaRect").setAttribute("aria-pressed", String(fm !== "circulo"));
+    $("formaCirculo").setAttribute("aria-pressed", String(fm === "circulo"));
+    $("aumento").value = au;
+    $("verAumento").textContent = "×" + au;
+    $("guias").checked = s ? s.guias !== false : conGuias;
     const op = t === "marcador" ? [6, 12, 20, 32] : [0.5, 1, 2, 4];
     if (+$("grosor").options[0]?.value !== op[0]) $("grosor").replaceChildren(...op.map((x) => new Option(`${String(x).replace(".", ",")} pt`, x)));
-    $("grosor").value = s?.grosor ?? (t === "marcador" ? anchoMarca : grosor);
+    $("grosor").value = s?.grosor ?? (t === "marcador" ? anchoMarca : t === "detalle" ? grosorDetalle : grosor);
     $("campoGrosor").hidden = !k || calibra || ["texto", "conteo", "resalte"].includes(t);
     $("tamTexto").value = s?.tam ?? tam;
     $("campoTam").hidden = !["texto", "distancia", "conteo", ...CON_COTAS].includes(t);
@@ -855,7 +1114,10 @@ export function crearHerramientas(v) {
       $("escala").classList.toggle("falta", e.origen !== "manual");
       $("escala").title = { papel: "Se mide el papel en mm. Pulsa para asignar la escala.", detectada: "Leída del plano, sin confirmar. Pulsa para cambiarla." }[e.origen] ?? "Cambiar la escala de esta hoja";
     }
-    poner("iman", iman); poner("lupa", lupa); poner("orto", orto); poner("verPanel", !$("panel").hidden);
+    for (const n of Object.keys(NOMBRES)) poner(n, estados[n]());
+    poner("verPanel", !$("panel").hidden);
+    $("polar").title = `Rastreo polar cada ${paso}° (F10)`;
+    $("iman").title = `Referencia a objetos: ${TIPOS.filter(([b]) => tipos & b).map(([, t]) => t.split(" ")[0].toLowerCase()).join(", ")} (F3)`;
     if (!$("panel").hidden) pintarPanel();
     v.redibujar();
   }
