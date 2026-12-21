@@ -2,8 +2,9 @@
 
 export class Motor {
   /** @param modulo WebAssembly.Module
-   *  @param leerFuente (nombre) => Uint8Array | null, síncrona */
-  static async crear(modulo, leerFuente) {
+   *  @param leerFuente (nombre) => Uint8Array | null, síncrona
+   *  @param maxMB memoria para páginas ya interpretadas */
+  static async crear(modulo, leerFuente, maxMB = 384) {
     const m = new Motor();
     m.ultimoAviso = "";
     let fuente = null;
@@ -16,7 +17,8 @@ export class Motor {
       },
     });
     m.x = inst.exports;
-    m.x.iniciar();
+    m.x.iniciar(maxMB);
+    m.finas = false;
     return m;
   }
 
@@ -53,5 +55,40 @@ export class Motor {
   pintar(n, zoom, x, y, w, h) {
     const p = this.x.pintar(n, zoom, x, y, w, h) >>> 0;
     return p ? this.mem(p, w * h * 4) : null;
+  }
+
+  /** Recorte visible y giro de la hoja: [x0, y0, x1, y1, grados]. */
+  hoja(n) {
+    const p = this.x.hoja(n) >>> 0;
+    return p ? Array.from(new Float64Array(this.x.memory.buffer, p, 5)) : null;
+  }
+
+  lineasFinas(si) {
+    if (si === this.finas) return;
+    this.finas = si;
+    this.x.lineas_finas(si ? 1 : 0);
+  }
+
+  /** Punto del dibujo más cercano a menos de `r`: [x, y, tipo] o null. */
+  iman(n, x, y, r) {
+    const p = this.x.iman(n, x, y, r) >>> 0;
+    return p ? Array.from(new Float64Array(this.x.memory.buffer, p, 3)) : null;
+  }
+
+  escalas(n) {
+    const p = this.x.escalas(n);
+    return new TextDecoder().decode(this.mem(p, this.x.largo())).split("\n").filter(Boolean).map((l) => {
+      const [porPt, unidad, nombre] = l.split("\t");
+      return { porPt: +porPt, unidad: unidad || "ud", nombre: nombre || "propia" };
+    });
+  }
+
+  /** Bytes que hay que añadir al final del PDF para guardar las anotaciones. */
+  anotar(lote) {
+    const b = new TextEncoder().encode(lote), p = this.reservar(b.length);
+    this.mem(p, b.length).set(b);
+    this.ultimoAviso = "";
+    const s = this.x.anotar(p, b.length) >>> 0;
+    return s ? this.mem(s, this.x.largo()).slice() : null;
   }
 }

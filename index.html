@@ -2,11 +2,12 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:">
 <title>Visor de planos PDF</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="estilos.css?v=2">
+<script src="arranque.js?v=2"></script>
 </head>
 <body>
 <header id="barra">
@@ -26,19 +27,50 @@
       <button id="ancho" title="Ajustar al ancho (2)">Ancho</button>
       <button id="entera" title="Página entera (0)">Entera</button>
     </div>
-    <button id="verTiempos" aria-pressed="false" title="Mostrar tiempos (T)">Tiempos</button>
+    <button id="verTiempos" aria-pressed="false" title="Mostrar tiempos (I)">Tiempos</button>
+    <button id="guardar" title="Descargar el PDF con las anotaciones (Ctrl+S)">Guardar PDF</button>
   </div>
 </header>
-<main id="vista">
-  <canvas id="lienzo" tabindex="0" aria-label="Documento"></canvas>
-  <div id="riel" hidden><div id="pulgar"></div></div>
-  <dl id="tiempos" hidden></dl>
-  <section id="inicio">
-    <h1>Arrastra aquí un PDF</h1>
-    <p>o usa el botón Abrir. El archivo se procesa en tu equipo y no se envía a ningún sitio.</p>
-  </section>
-  <p id="aviso" role="status" hidden></p>
-</main>
+<div id="opciones" hidden>
+  <button id="escala">Sin escala</button>
+  <button id="finas" aria-pressed="false" title="Pintar todas las líneas con el grosor mínimo">Líneas finas</button>
+  <button id="iman" aria-pressed="true" title="Pegarse a extremos, cruces y líneas del plano (Alt lo suelta un momento)">Imán</button>
+  <button id="orto" aria-pressed="false" title="Trazar cada 45° (o mantén Mayús)">Orto</button>
+  <button id="lupa" aria-pressed="true" title="Ampliar lo que hay bajo el puntero al marcar puntos">Lupa</button>
+  <button id="verPanel" aria-pressed="false" title="Ver totales y exportar">Mediciones</button>
+  <hr>
+  <span id="pista"></span>
+  <label id="campoMedida" hidden>Medida <input id="medida" autocomplete="off" placeholder="3,5" title="3,5 · 3,5&lt;45 · 4x3"> <span id="unidadMedida"></span></label>
+  <button id="terminar" class="principal" hidden>Terminar</button>
+  <label id="campoGrupo" hidden><span id="rotuloGrupo">Grupo</span> <input id="grupo" list="grupos" autocomplete="off"></label>
+  <datalist id="grupos"></datalist>
+  <div id="colores" hidden></div>
+  <label id="campoGrosor" hidden>Grosor <select id="grosor"></select></label>
+  <label id="campoTam" hidden>Letra <select id="tamTexto"><option>6</option><option>9</option><option>12</option><option>18</option><option>28</option><option>48</option></select></label>
+  <label id="campoCotas" hidden><input id="cotas" type="checkbox" checked> <span>Cotas</span></label>
+  <button id="editarTexto" hidden>Editar texto</button>
+  <button id="borrar" hidden title="Borrar (Supr)">Borrar</button>
+</div>
+<div id="cuerpo">
+  <nav id="herramientas" aria-label="Herramientas" hidden></nav>
+  <main id="vista">
+    <canvas id="lienzo" tabindex="0" aria-label="Documento"></canvas>
+    <div id="riel" hidden><div id="pulgar"></div></div>
+    <dl id="tiempos" hidden></dl>
+    <section id="inicio">
+      <h1>Arrastra aquí un PDF</h1>
+      <p>o usa el botón Abrir. El archivo se procesa en tu equipo y no se envía a ningún sitio.</p>
+    </section>
+    <p id="aviso" role="status" hidden></p>
+  </main>
+  <aside id="panel" aria-label="Mediciones" hidden>
+    <h2>Totales</h2>
+    <p id="vacio">Aquí se suman las distancias, áreas y elementos contados.</p>
+    <ul id="totales"></ul>
+    <ul id="detalle"></ul>
+    <button id="excel">Exportar a Excel (CSV)</button>
+  </aside>
+</div>
 <dialog id="dlgClave">
   <form method="dialog">
     <label for="clave" id="textoClave">Este PDF pide contraseña</label>
@@ -46,7 +78,34 @@
     <div class="acciones"><button value="no" formnovalidate>Cancelar</button><button value="si" class="principal">Abrir</button></div>
   </form>
 </dialog>
-<input id="archivo" type="file" accept="application/pdf,.pdf" hidden>
-<script type="module" src="app.js"></script>
+<dialog id="dlgTexto">
+  <form method="dialog">
+    <label for="textoNota">Texto</label>
+    <textarea id="textoNota" rows="4"></textarea>
+    <div class="acciones"><button value="no" formnovalidate>Cancelar</button><button value="si" class="principal">Poner</button></div>
+  </form>
+</dialog>
+<dialog id="dlgEscala">
+  <form id="formEscala">
+    <h2>Escala del plano</h2>
+    <div id="fijas">
+      <div id="detectadas" class="opcionesEscala"></div>
+      <div id="escalasFijas" class="opcionesEscala"></div>
+      <label for="escalaPropia">Otra escala</label>
+      <span class="grupo">1 : <input id="escalaPropia" inputmode="decimal" autocomplete="off" placeholder="150"></span>
+      <button type="button" id="calibrar">Calibrar con una medida del plano</button>
+    </div>
+    <div id="calibrado" hidden>
+      <label for="medidaReal">¿Cuánto mide de verdad la línea marcada?</label>
+      <span class="grupo"><input id="medidaReal" inputmode="decimal" autocomplete="off" placeholder="3,50">
+      <select id="unidadReal" aria-label="Unidad"><option>m</option><option>cm</option><option>mm</option></select></span>
+    </div>
+    <label><input id="todasHojas" type="checkbox"> Usar en todas las hojas</label>
+    <label><input id="recalcular" type="checkbox" checked> Recalcular lo ya medido</label>
+    <div class="acciones"><button type="button" id="cerrarEscala">Cancelar</button><button class="principal">Aplicar</button></div>
+  </form>
+</dialog>
+<input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

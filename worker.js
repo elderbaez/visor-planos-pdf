@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js";
+import { Motor } from "./motor.js?v=2";
 
 const TROZO = 16 << 20;
 let motor = null;
@@ -16,9 +16,9 @@ function leerFuente(nombre) {
   return r.status === 200 ? new Uint8Array(r.response) : null;
 }
 
-async function abrir({ modulo, archivo, clave }) {
-  ultimo = { modulo, archivo, clave };
-  motor = await Motor.crear(modulo, leerFuente);
+async function abrir({ modulo, archivo, clave, maxMB }) {
+  ultimo = { modulo, archivo, clave, maxMB };
+  motor = await Motor.crear(modulo, leerFuente, maxMB);
   const lector = new FileReaderSync();
   return motor.abrir(archivo.size, (destino) => {
     for (let i = 0; i < archivo.size; i += TROZO) {
@@ -38,15 +38,20 @@ async function atender(m) {
         error: motor.ultimoAviso,
         paginas: estado ? 0 : motor.paginas(),
         primera: estado ? null : motor.tam(0),
+        caja: estado ? null : motor.hoja(0),
         ms: performance.now() - t,
       };
     }
     case "tamanos": {
-      const v = new Float32Array(m.n * 2);
-      for (let i = 0; i < m.n; i++) v.set(motor.tam(m.desde + i) ?? [612, 792], i * 2);
-      return { desde: m.desde, v };
+      const v = new Float32Array(m.n * 2), cajas = new Float64Array(m.n * 5);
+      for (let i = 0; i < m.n; i++) {
+        v.set(motor.tam(m.desde + i) ?? [612, 792], i * 2);
+        cajas.set(motor.hoja(m.desde + i) ?? [0, 0, 612, 792, 0], i * 5);
+      }
+      return { desde: m.desde, v, cajas };
     }
     case "pintar": {
+      motor.lineasFinas(!!m.finas);
       const t0 = performance.now();
       if (!motor.preparar(m.pagina)) return { fallo: true };
       const t1 = performance.now();
@@ -55,6 +60,14 @@ async function atender(m) {
       const img = new ImageData(new Uint8ClampedArray(px), m.w, m.h);
       const t2 = performance.now();
       return { bitmap: await createImageBitmap(img), msLeer: t1 - t0, msPintar: t2 - t1 };
+    }
+    // Lo que piden las herramientas de medir y dibujar.
+    case "calentar": return { iman: motor.iman(m.pagina, -1e6, -1e6, 1) };
+    case "iman": return { iman: motor.iman(m.pagina, m.x, m.y, m.r) };
+    case "escalas": return { escalas: motor.escalas(m.pagina) };
+    case "anotar": {
+      const cola = motor.anotar(m.lote);
+      return { cola, error: motor.ultimoAviso };
     }
   }
 }

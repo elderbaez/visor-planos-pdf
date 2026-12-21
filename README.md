@@ -2,6 +2,16 @@
 
 Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu equipo y no se envía a ningún sitio.
 
+- **Medir**: distancias, recorridos y áreas. La escala se lee del plano, se elige o se calibra con una medida conocida.
+- **Contar** elementos por grupos, con totales y exportación a Excel (CSV).
+- **Dibujar** líneas, rectángulos, círculos, flechas, texto y a mano alzada, marcando puntos o escribiendo medidas
+  como en CAD: `3,5`, `3,5<45` (ángulo), `4x3` (en cada eje).
+- **Resaltar** a mano o por zonas, e **imán**, **orto**, **lupa** y **líneas finas** (sin grosores).
+- **Guardar PDF** añade las anotaciones al final del archivo como anotaciones estándar; el original no se modifica.
+  Mientras tanto se guardan solas en el navegador.
+
+Funciona en Chrome, Edge y Safari (iPadOS 15.4 o posterior).
+
 Usa el motor de [Cota PDF](https://github.com/robexe7/cotapdf) (© Robexe, licencia MIT, ver `LICENSE-CotaPDF.txt`),
 adaptado y compilado a WebAssembly. Este proyecto no es oficial ni está afiliado a Cota PDF.
 

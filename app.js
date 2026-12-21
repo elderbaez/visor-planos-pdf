@@ -1,17 +1,36 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
+import { crearHerramientas } from "./herramientas.js?v=2";
+
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
 
 const LADO = 512;            // lado de un mosaico, en píxeles de pantalla
 const PREVIA = 640;          // lado mayor de la vista previa de cada página
 const HUECO = 12;            // separación entre páginas, en puntos
-const MAX_MOSAICOS = 360;    // 1 MB cada uno
-const MAX_PREVIAS = 120;
+// En tabletas y móviles el navegador cierra la pestaña si se pasa de memoria.
+// (Un iPad se presenta como un Mac: se distingue porque tiene pantalla táctil.)
+const TABLETA = /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+const MAX_MOSAICOS = TABLETA ? 110 : 360; // 1 MB cada uno
+const MAX_PREVIAS = TABLETA ? 30 : 120;
 const ZOOM_MIN = 0.02, ZOOM_MAX = 80;
 const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 
-const modulo = WebAssembly.compileStreaming(fetch("motor.wasm"));
-modulo.catch(() => avisar("No se pudo cargar el motor. Recarga la página."));
+/** Compila el motor: con SIMD si el navegador lo admite y, si no, el básico. */
+async function cargarMotor() {
+  // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
+  const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=2";
+  try {
+    return await WebAssembly.compileStreaming(fetch(url));
+  } catch {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return WebAssembly.compile(await r.arrayBuffer());
+  }
+}
+const modulo = cargarMotor();
+const sinMotor = (e) => avisar(window.problemaNavegador || `No se pudo cargar el motor. Recarga la página. (${e.message ?? e})`);
+modulo.catch(sinMotor);
 
 let doc = null;              // { n, tam, y, ancho, alto }
 let equipo = [];             // workers del documento actual
@@ -21,6 +40,8 @@ let nitido = 0;              // zoom (px reales por punto) al que se piden mosai
 let desdeZoom = null;        // cuándo se pidió la última vista nítida
 let relojZoom = 0, pendiente = false, sesion = 0, modo = "ancho";
 let siguienteId = 1;
+let archivoActual = null, peticionAbrir = null, geometra = null; // worker de las herramientas
+let finas = false, hojaVista = -1;
 const mosaicos = new Map();  // clave -> { bmp, pagina, z, x, y }
 const previas = new Map();   // pagina -> { bmp }
 const enCurso = new Set();
@@ -36,18 +57,25 @@ function cuantosWorkers(bytes) {
   const nucleos = Math.max(1, (navigator.hardwareConcurrency || 4) - 1);
   // Cada worker guarda su copia del PDF: con ficheros enormes se usan menos.
   const porMemoria = Math.max(1, Math.floor((1.5 * 2 ** 30) / (bytes + 60e6)));
-  return Math.min(8, nucleos, porMemoria);
+  return Math.min(TABLETA ? 2 : 8, nucleos, porMemoria);
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js", { type: "module" });
+  const w = new Worker("worker.js?v=2", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
     e.espera.delete(data.id);
     f?.(data);
   };
+  // Si el worker ni siquiera arranca, nadie contestaría: se responde aquí.
+  w.onerror = (ev) => {
+    e.roto = `El motor se ha parado. ${ev.message ?? ""}`;
+    for (const f of e.espera.values()) f({ fallo: true, error: e.roto });
+    e.espera.clear();
+  };
   e.pedir = (m) => new Promise((ok) => {
+    if (e.roto) return ok({ fallo: true, error: e.roto });
     m.id = siguienteId++;
     e.espera.set(m.id, ok);
     w.postMessage(m);
@@ -55,10 +83,26 @@ function crearWorker() {
   return e;
 }
 
+/** Encargo para el worker de las herramientas, que se crea al estrenarlas:
+ *  así ni el imán ni la lupa esperan a los que pintan la hoja. */
+async function geo(m) {
+  if (!peticionAbrir) return {};
+  if (!geometra) {
+    const e = crearWorker();
+    geometra = { w: e.w, pedir: e.pedir, abierto: e.pedir({ ...peticionAbrir }) };
+  }
+  const g = geometra, r = await g.abierto;
+  if (g !== geometra) return {};
+  return r.estado === 0 ? g.pedir(m) : { error: r.error };
+}
+
 function cerrar() {
   sesion++;
   if ($("dlgClave").open) $("dlgClave").close("no");
   for (const e of equipo) e.w.terminate();
+  geometra?.w.terminate();
+  geometra = peticionAbrir = archivoActual = null;
+  hojaVista = -1;
   equipo = [];
   for (const m of [...mosaicos.values(), ...previas.values()]) m.bmp.close();
   mosaicos.clear(); previas.clear(); enCurso.clear(); fallidas.clear();
@@ -75,11 +119,11 @@ async function abrirArchivo(archivo, clave = "") {
   document.title = archivo.name;
   avisar("Abriendo…");
   let mod;
-  try { mod = await modulo; } catch { return; }
+  try { mod = await modulo; } catch (e) { volverAlInicio(); return sinMotor(e); }
   if (s !== sesion) return;
   const jefe = crearWorker();
   equipo = [jefe];
-  const peticion = { tipo: "abrir", modulo: mod, archivo, clave };
+  const peticion = { tipo: "abrir", modulo: mod, archivo, clave, maxMB: TABLETA ? 96 : 384 };
   const r = await jefe.pedir({ ...peticion });
   if (s !== sesion) return;
   if (r.estado === 1) {
@@ -98,9 +142,14 @@ async function abrirArchivo(archivo, clave = "") {
   jefe.listo = true;
   const n = r.paginas, tam = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) tam.set(r.primera ?? [612, 792], i * 2);
-  doc = { n, tam };
+  const cajas = new Float64Array(n * 5);
+  for (let i = 0; i < n; i++) cajas.set(r.caja ?? [0, 0, 612, 792, 0], i * 5);
+  doc = { n, tam, cajas };
+  archivoActual = archivo;
+  peticionAbrir = peticion;
   maquetar();
-  $("controles").hidden = $("riel").hidden = false;
+  for (const id of ["controles", "riel", "opciones", "herramientas"]) $(id).hidden = false;
+  herr.abrir(archivo);
   $("total").textContent = "/ " + n.toLocaleString("es");
   modo = "ancho";
   ajustar(0);
@@ -124,6 +173,7 @@ async function leerTamanos(s) {
     const r = await equipo[0].pedir({ tipo: "tamanos", desde, n: Math.min(PASO, doc.n - desde) });
     if (s !== sesion) return;
     if (!r.v) continue;
+    doc.cajas.set(r.cajas, desde * 5);
     let cambia = false;
     for (let i = 0; i < r.v.length; i++) cambia ||= Math.abs(r.v[i] - doc.tam[desde * 2 + i]) > 0.01;
     if (!cambia) continue;
@@ -150,7 +200,7 @@ function maquetar() {
 function volverAlInicio() {
   cerrar();
   $("inicio").hidden = false;
-  $("controles").hidden = $("riel").hidden = $("tiempos").hidden = true;
+  for (const id of ["controles", "riel", "tiempos", "opciones", "herramientas", "panel"]) $(id).hidden = true;
   $("nombre").textContent = "";
   document.title = "Visor de planos PDF";
   pedirDibujo();
@@ -269,13 +319,23 @@ function dibujar() {
   ctx.fillStyle = colorFondo.matches ? "#1d2022" : "#d9dcdf";
   ctx.fillRect(0, 0, lienzo.width, lienzo.height);
   if (!doc) return;
+  if (pintarHojas()) {
+    medidas.nitido ??= performance.now() - medidas.inicio;
+    if (desdeZoom !== null) { medidas.zoom = performance.now() - desdeZoom; desdeZoom = null; }
+  }
+  herr.pintar(ctx);
+  barraDeEstado();
+}
+
+/** Pinta las hojas visibles. Devuelve true si no falta ningún mosaico. */
+function pintarHojas() {
   const s = cam.z * dpr, [a, b] = visibles();
   const viejos = [];
   let completo = true;
   for (const m of mosaicos.values()) {
     // De otros zooms solo sirve lo parecido: lo demás ya lo cubre la vista previa.
     const k = s / m.z;
-    if (m.pagina >= a && m.pagina <= b && m.z !== nitido && k > 0.3 && k < 12) viejos.push(m);
+    if (m.pagina >= a && m.pagina <= b && (m.z !== nitido || m.finas !== finas) && k > 0.3 && k < 12) viejos.push(m);
   }
   // Los de zoom más parecido se pintan los últimos (quedan encima).
   viejos.sort((m, n) => Math.abs(Math.log(n.z / s)) - Math.abs(Math.log(m.z / s)));
@@ -302,11 +362,7 @@ function dibujar() {
     ctx.restore();
     completo &&= !faltan;
   }
-  if (completo) {
-    medidas.nitido ??= performance.now() - medidas.inicio;
-    if (desdeZoom !== null) { medidas.zoom = performance.now() - desdeZoom; desdeZoom = null; }
-  }
-  barraDeEstado();
+  return completo;
 }
 
 function pintarMosaico(m, ox, oy, s) {
@@ -344,7 +400,7 @@ function mosaicosDe(p, margen = 0) {
   for (let ty = y0; ty * LADO < y1; ty++) for (let tx = x0; tx * LADO < x1; tx++) {
     const x = tx * LADO, y = ty * LADO, w = Math.min(LADO, pw - x), h = Math.min(LADO, ph - y);
     const cx = ox + (x + w / 2) / k - lienzo.width / 2, cy = oy + (y + h / 2) / k - lienzo.height / 2;
-    r.push({ clave: `${p}|${z}|${tx}|${ty}`, pagina: p, zoom: z, x, y, w, h, d: cx * cx + cy * cy });
+    r.push({ clave: `${p}|${z}|${tx}|${ty}|${finas}`, finas, pagina: p, zoom: z, x, y, w, h, d: cx * cx + cy * cy });
   }
   return r;
 }
@@ -353,13 +409,13 @@ function mosaicosDe(p, margen = 0) {
 
 function trabajoPrevia(p) {
   const w = doc.tam[p * 2], h = doc.tam[p * 2 + 1], zoom = PREVIA / Math.max(w, h);
-  return { clave: `v${p}`, previa: true, pagina: p, zoom, x: 0, y: 0, w: Math.max(1, Math.ceil(w * zoom)), h: Math.max(1, Math.ceil(h * zoom)) };
+  return { clave: `v${p}|${finas}`, finas, previa: true, pagina: p, zoom, x: 0, y: 0, w: Math.max(1, Math.ceil(w * zoom)), h: Math.max(1, Math.ceil(h * zoom)) };
 }
 
 /** Lo que hace falta ahora mismo, de más a menos urgente. */
 function cola() {
   const [a, b] = visibles(), r = [];
-  const previa = (p) => { if (p >= 0 && p < doc.n && !previas.has(p)) r.push(trabajoPrevia(p)); };
+  const previa = (p) => { if (p >= 0 && p < doc.n && previas.get(p)?.finas !== finas) r.push(trabajoPrevia(p)); };
   for (let p = a; p <= b; p++) previa(p);
   const cerca = [];
   for (let p = a; p <= b; p++) cerca.push(...mosaicosDe(p));
@@ -390,8 +446,8 @@ async function lanzar(e, t) {
   const s = sesion;
   e.ocupado = true;
   enCurso.add(t.clave);
-  const { pagina, zoom, x, y, w, h } = t;
-  const r = await e.pedir({ tipo: "pintar", pagina, zoom, x, y, w, h });
+  const { pagina, zoom, x, y, w, h, finas } = t;
+  const r = await e.pedir({ tipo: "pintar", pagina, zoom, x, y, w, h, finas });
   if (s !== sesion) { r.bitmap?.close(); return; }
   e.ocupado = false;
   enCurso.delete(t.clave);
@@ -399,11 +455,11 @@ async function lanzar(e, t) {
     if (!e.paginas.includes(pagina)) e.paginas = [pagina, ...e.paginas].slice(0, 12);
     if (r.msLeer > 0.5) medidas.leer = r.msLeer;
     medidas.primera ??= performance.now() - medidas.inicio;
-    if (t.previa) { previas.set(pagina, { bmp: r.bitmap }); podar(previas, MAX_PREVIAS); }
-    else { mosaicos.set(t.clave, { bmp: r.bitmap, pagina, z: zoom, x, y }); podar(mosaicos, MAX_MOSAICOS); }
+    if (t.previa) { previas.get(pagina)?.bmp.close(); previas.set(pagina, { bmp: r.bitmap, finas }); podar(previas, MAX_PREVIAS); }
+    else { mosaicos.set(t.clave, { bmp: r.bitmap, pagina, z: zoom, x, y, finas }); podar(mosaicos, MAX_MOSAICOS); }
   } else {
     fallidas.add(pagina);
-    avisar(`La página ${pagina + 1} no se puede mostrar.`, 5000);
+    avisar(`La página ${pagina + 1} no se puede mostrar. ${r.error ?? ""}`, 6000);
   }
   repartir(); // sin esperar al siguiente fotograma: el worker no se queda parado
   pedirDibujo();
@@ -413,6 +469,7 @@ async function lanzar(e, t) {
 
 function barraDeEstado() {
   if (document.activeElement !== $("pagina")) $("pagina").value = paginaActual() + 1;
+  if (paginaActual() !== hojaVista) { hojaVista = paginaActual(); herr.cambioDeHoja(); }
   $("zoom").textContent = Math.round((cam.z / CIEN) * 100).toLocaleString("es") + " %";
   const ve = H / cam.z, riel = $("riel"), cabe = doc.alto + 48 / cam.z <= ve;
   riel.hidden = cabe;
@@ -448,6 +505,67 @@ function medir() {
   dibujar();
   repartir();
 }
+
+// ---------- Herramientas ----------
+
+// Pasos entre la hoja del PDF (y hacia arriba, sin girar) y la hoja como se ve,
+// en puntos desde su esquina superior izquierda.
+function enVista(p, [x, y]) {
+  const [x0, y0, x1, y1, g] = doc.cajas.subarray(p * 5, p * 5 + 5);
+  return g === 90 ? [y - y0, x - x0] : g === 180 ? [x1 - x, y - y0] : g === 270 ? [y1 - y, x1 - x] : [x - x0, y1 - y];
+}
+function deVista(p, u, v) {
+  const [x0, y0, x1, y1, g] = doc.cajas.subarray(p * 5, p * 5 + 5);
+  return g === 90 ? [x0 + v, y0 + u] : g === 180 ? [x1 - u, y0 + v] : g === 270 ? [x1 - v, y1 - u] : [x0 + u, y1 - v];
+}
+
+const herr = crearHerramientas({
+  lienzo, avisar, geo, enVista, origen, visibles, pintarHojas,
+  redibujar: pedirDibujo,
+  pagina: paginaActual,
+  get doc() { return doc; },
+  get archivo() { return archivoActual; },
+  get cam() { return cam; },
+  get dpr() { return dpr; },
+  get W() { return W; },
+  get finas() { return finas; },
+  giro: (p) => (doc.cajas[p * 5 + 4] * Math.PI) / 180,
+  tam: (p) => [doc.tam[p * 2], doc.tam[p * 2 + 1]],
+  /** Hoja y punto bajo (x, y) de pantalla. Con `p`, siempre en esa hoja; sin él, null si cae fuera. */
+  aHoja(x, y, p) {
+    const dx = cam.x + (x - W / 2) / cam.z, dy = cam.y + (y - H / 2) / cam.z;
+    const q = p ?? paginaEn(dy), u = dx + doc.tam[q * 2] / 2, v = dy - doc.y[q];
+    if (p == null && (u < 0 || v < 0 || u > doc.tam[q * 2] || v > doc.tam[q * 2 + 1])) return null;
+    return { pag: q, pt: deVista(q, u, v) };
+  },
+  aPantalla(p, pt) {
+    const [u, v] = enVista(p, pt), s = cam.z * dpr;
+    return [(u - doc.tam[p * 2] / 2 - cam.x) * s + lienzo.width / 2, (doc.y[p] + v - cam.y) * s + lienzo.height / 2];
+  },
+  /** Ejecuta `f` con el zoom ×k y lo que hay en (x, y) llevado a (cx, cy). */
+  conCamara(k, x, y, cx, cy, f) {
+    const antes = cam, z = cam.z * k;
+    cam = { x: cam.x + (x - W / 2) / cam.z - (cx - W / 2) / z, y: cam.y + (y - H / 2) / cam.z - (cy - H / 2) / z, z };
+    try { f(); } finally { cam = antes; }
+  },
+  mirar(p, pt) {
+    const [u, v] = enVista(p, pt);
+    cam.x = u - doc.tam[p * 2] / 2;
+    cam.y = doc.y[p] + v;
+    modo = "";
+    limitar();
+    pedirDibujo();
+  },
+});
+
+function verFinas(si) {
+  finas = si;
+  try { localStorage.setItem("visor-finas", String(si)); } catch { /* navegación privada */ }
+  $("finas").setAttribute("aria-pressed", String(si));
+  pedirDibujo();
+}
+$("finas").onclick = () => verFinas(!finas);
+try { if (localStorage.getItem("visor-finas") === "true") verFinas(true); } catch { /* navegación privada */ }
 new ResizeObserver(medir).observe($("vista"));
 
 // ---------- Entrada ----------
@@ -474,32 +592,50 @@ lienzo.addEventListener("wheel", (e) => {
 // Ctrl+rueda fuera del lienzo ampliaría toda la página.
 addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
+// Un dedo, lápiz o ratón: lo que diga la herramienta. Dos dedos, botón central
+// o la barra espaciadora: siempre mover y ampliar.
 const dedos = new Map();
+let conHerr = null, espacio = false; // puntero que está usando la herramienta
+const soltarHerr = () => { if (conHerr !== null) { conHerr = null; herr.cancelarGesto(); } };
 lienzo.addEventListener("pointerdown", (e) => {
-  if (e.pointerType === "mouse" && e.button > 1) return;
+  if (!doc || (e.pointerType === "mouse" && e.button > 1)) return;
   if (e.button === 1) e.preventDefault();
   lienzo.focus({ preventScroll: true });
-  lienzo.setPointerCapture(e.pointerId);
+  try { lienzo.setPointerCapture(e.pointerId); } catch { /* ya se ha soltado */ }
   dedos.set(e.pointerId, [e.offsetX, e.offsetY]);
+  if (dedos.size > 1) soltarHerr();
+  else if (e.button === 0 && !espacio && herr.abajo(e)) { conHerr = e.pointerId; return; }
   lienzo.classList.add("arrastrando");
 });
 lienzo.addEventListener("pointermove", (e) => {
   const antes = dedos.get(e.pointerId);
+  if (doc && (conHerr === e.pointerId || !antes)) herr.mover(e);
   if (!antes) return;
   const ahora = [e.offsetX, e.offsetY];
+  dedos.set(e.pointerId, ahora);
+  if (conHerr !== null) return;
   if (dedos.size === 2) {
     const otro = [...dedos].find(([id]) => id !== e.pointerId)[1];
     const d = (p) => Math.hypot(p[0] - otro[0], p[1] - otro[1]);
     zoomEn(cam.z * (d(ahora) / Math.max(1, d(antes))), (ahora[0] + otro[0]) / 2, (ahora[1] + otro[1]) / 2);
     mover((antes[0] - ahora[0]) / 2, (antes[1] - ahora[1]) / 2);
-  } else mover(antes[0] - ahora[0], antes[1] - ahora[1]);
-  dedos.set(e.pointerId, ahora);
+  } else if (dedos.size === 1) mover(antes[0] - ahora[0], antes[1] - ahora[1]);
 });
-for (const t of ["pointerup", "pointercancel"]) lienzo.addEventListener(t, (e) => {
+lienzo.addEventListener("pointerup", (e) => {
   dedos.delete(e.pointerId);
+  if (conHerr === e.pointerId) { conHerr = null; herr.arriba(e); }
   if (!dedos.size) lienzo.classList.remove("arrastrando");
 });
-lienzo.addEventListener("dblclick", (e) => zoomEn(cam.z * 2, e.offsetX, e.offsetY));
+lienzo.addEventListener("pointercancel", (e) => {
+  dedos.delete(e.pointerId);
+  if (conHerr === e.pointerId) soltarHerr();
+  if (!dedos.size) lienzo.classList.remove("arrastrando");
+});
+lienzo.addEventListener("pointerleave", () => herr.salir());
+lienzo.addEventListener("dblclick", (e) => { if (doc && !herr.dobleClic(e.offsetX, e.offsetY)) zoomEn(cam.z * 2, e.offsetX, e.offsetY); });
+lienzo.addEventListener("contextmenu", (e) => { e.preventDefault(); if (doc && e.pointerType !== "touch") herr.terminar(); });
+// Safari ampliaría la página entera al pellizcar.
+for (const t of ["gesturestart", "gesturechange"]) addEventListener(t, (e) => e.preventDefault(), { passive: false });
 
 let agarre = null;
 $("riel").addEventListener("pointerdown", (e) => {
@@ -541,7 +677,9 @@ $("pagina").addEventListener("keydown", (e) => {
 addEventListener("keydown", (e) => {
   const c = e.ctrlKey || e.metaKey;
   if (c && e.key.toLowerCase() === "o") { e.preventDefault(); return elegir(); }
-  if (!doc || e.target.tagName === "INPUT" || $("dlgClave").open) return;
+  if (!doc || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
+  if (e.key === " " && herr.activa && e.target === lienzo) { e.preventDefault(); espacio = true; return; }
+  if (herr.tecla(e)) return e.preventDefault();
   if (c && !["+", "-", "=", "0"].includes(e.key)) return;
   const enBoton = e.target.tagName === "BUTTON";
   const f = {
@@ -552,7 +690,9 @@ addEventListener("keydown", (e) => {
     Home: () => irA(0), End: () => irA(doc.n - 1),
     "+": () => zoomEn(cam.z * 1.25), "=": () => zoomEn(cam.z * 1.25), "-": () => zoomEn(cam.z / 1.25),
     0: () => ponerModo("entera"), 1: () => zoomEn(CIEN), 2: () => ponerModo("ancho"),
-    t: alternarTiempos,
+    i: alternarTiempos,
   }[e.key];
   if (f) { e.preventDefault(); f(); }
 });
+addEventListener("keyup", (e) => { if (e.key === " ") espacio = false; });
+addEventListener("blur", () => { espacio = false; });
