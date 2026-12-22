@@ -1,6 +1,6 @@
 :root {
   color-scheme: light dark;
-  --fondo: #d9dcdf;
+  --fondo: #e2e5e7;
   --barra: #f7f8f8;
   --texto: #1f2427;
   --suave: #596268;
@@ -13,6 +13,10 @@
   --activo: color-mix(in srgb, var(--acento) 15%, transparent);
   --tip: #1f2427;
   --tip-texto: #f3f5f6;
+  /* Paneles que flotan sobre el plano. */
+  --isla: #ffffff;
+  --borde-isla: rgb(16 24 28 / .08);
+  --sombra: 0 1px 2px rgb(16 24 28 / .06), 0 6px 20px rgb(16 24 28 / .09);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -26,6 +30,9 @@
     --aviso: #f0b070;
     --tip: #f3f5f6;
     --tip-texto: #1f2427;
+    --isla: #2a2e31;
+    --borde-isla: rgb(255 255 255 / .08);
+    --sombra: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px rgb(0 0 0 / .35);
   }
 }
 * { box-sizing: border-box; }
@@ -313,3 +320,59 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
 #dlgAtajos .acciones { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 #dlgAtajos .ayuda { margin-right: auto; color: var(--suave); font-size: 12px; }
 @media (pointer: coarse) { #tip { display: none; } }
+
+/* ---------- Paneles flotantes sobre el plano ---------- */
+.isla { display: flex; align-items: center; gap: 2px; }
+#accesos, #controles { display: flex; align-items: center; gap: 2px; }
+.isla .separa { flex: none; width: 1px; height: 20px; margin: 0 6px; background: var(--linea); }
+.grupoH { position: relative; display: flex; flex: none; }
+#herramientas .desplegar { position: absolute; right: 0; bottom: 0; width: 12px; min-width: 0; height: 12px; min-height: 0; padding: 0; border: 0; border-radius: 0 0 6px 0; background: none; color: inherit; opacity: .5; }
+#herramientas .desplegar::after { content: ""; position: absolute; right: 3px; bottom: 3px; border-left: 4px solid transparent; border-bottom: 4px solid currentColor; }
+#herramientas .desplegar:hover, #herramientas .desplegar[aria-expanded="true"] { opacity: 1; background: none; }
+#herramientas button[aria-pressed="true"] + .desplegar { color: var(--acento); opacity: .8; }
+#menu button kbd { margin-left: auto; min-width: 20px; padding: 0 5px; font-size: 11px; line-height: 18px; color: var(--suave); }
+#menu button.actual { background: var(--activo); color: var(--acento); }
+#menu button.actual svg { color: var(--acento); }
+@media (pointer: coarse) { #herramientas .desplegar { width: 18px; height: 18px; } #herramientas .desplegar::after { border-left-width: 6px; border-bottom-width: 6px; } }
+
+@media (min-width: 761px) {
+  /* El plano ocupa toda la ventana y los controles flotan encima, en islas. */
+  #barra { position: absolute; z-index: 4; top: 10px; left: 10px; right: 10px; min-height: 0; padding: 0; gap: 10px; justify-content: space-between; align-items: flex-start; background: none; border: 0; pointer-events: none; }
+  .isla { pointer-events: auto; min-height: 44px; padding: 4px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
+  #controles { gap: 8px; padding-left: 14px; }
+  #controles .paginas { gap: 2px; }
+  #nombre { flex: none; max-width: 30ch; font-weight: 600; }
+  #abrir { min-height: 34px; }
+  .conDoc #abrir { width: 36px; padding: 0; justify-content: center; background: transparent; border-color: transparent; color: inherit; }
+  .conDoc #abrir:hover { background: var(--encima); }
+  .conDoc #abrir .txt { display: none; }
+  #guardar { min-height: 34px; background: var(--acento); border-color: var(--acento); color: var(--sobre); font-weight: 600; }
+  #guardar:hover { background: color-mix(in srgb, var(--acento) 88%, var(--texto)); }
+  .isla .ico { height: 34px; }
+  #flotan { position: absolute; z-index: 3; top: 64px; left: 76px; right: 76px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+  #buscador, #opciones { pointer-events: auto; max-width: 100%; height: 46px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
+  #opciones.vacia { height: 36px; padding: 0 14px; border-radius: 18px; }
+  #opciones.vacia #pista { font-size: 13px; }
+  #estado { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: 10px; height: auto; padding: 0; gap: 10px; justify-content: space-between; align-items: flex-end; overflow: visible; background: none; border: 0; pointer-events: none; }
+  #estado button { height: 34px; min-height: 34px; }
+  #islaZoom .grupo { gap: 2px; }
+  #herramientas { position: absolute; z-index: 3; left: 10px; top: 50%; transform: translateY(-50%); width: auto; max-height: calc(100% - 150px); padding: 4px; gap: 2px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
+  #herramientas hr { margin: 4px 0; }
+  #lateral { position: absolute; z-index: 3; left: 72px; top: 64px; bottom: 64px; width: 240px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); overflow: hidden; }
+  #panel { position: absolute; z-index: 3; right: 10px; top: 64px; bottom: 64px; width: 280px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
+  #riel { top: 64px; bottom: 64px; }
+  #aviso { bottom: 72px; border-color: var(--borde-isla); border-radius: 10px; background: var(--isla); box-shadow: var(--sombra); }
+  #tiempos, #leyenda { left: 72px; bottom: 66px; }
+  #copiar { bottom: 120px; }
+  #inicio { inset: 72px 24px 24px; }
+  #menu { background: var(--isla); border-color: var(--borde-isla); border-radius: 10px; box-shadow: var(--sombra); }
+}
+@media (max-width: 760px) {
+  /* En el teléfono, las islas se deshacen en las barras de siempre. */
+  #islaIzq, #accesos, #controles, #flotan, #ayudas, #islaZoom { display: contents; }
+  #barra .separa { display: none; }
+  #abrir { order: 0; } #nombre { order: 1; } #controles .paginas { order: 2; } #buscar { order: 3; } #verPanel { order: 4; } #masOpciones { order: 5; } #guardar { order: 6; }
+  #estado > *, #estado .isla > * { order: 3; flex: none; }
+  #escala { order: 1 !important; } #estado .zoom { order: 2 !important; }
+  #estado .zoom { flex: none; }
+}

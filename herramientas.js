@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, cajaFija, cajaTexto, centro, cota, dentro, desfaseHasta, directriz, dist, esCaja, lineaDeCota, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=26";
+import { PAPEL, PT_M, aSegmento, cajaFija, cajaTexto, centro, cota, dentro, desfaseHasta, directriz, dist, esCaja, lineaDeCota, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=27";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -26,6 +26,8 @@ const T = {
   detalle: { n: "Lupa de detalle", k: "z", clase: "detallar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona que quieres ampliar." },
   calibrar: { n: "Calibrar", clase: "medir", max: 2, pista: "Marca los extremos de una medida que conozcas." },
 };
+const GRUPOS = [["mano", "seltexto"], ["distancia", "cadena", "area"], ["conteo", "tabla"], ["linea", "polilinea", "flecha", "lapiz"], ["rect", "circulo"], ["texto", "llamada"], ["marcador", "resalte"], ["detalle"]];
+const SEPARA = new Set([1, 3, 6]); // raya antes de estos grupos
 const ORDEN = ["mano", "seltexto", "", "distancia", "cadena", "area", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "llamada", "", "marcador", "resalte", "", "detalle"];
 // Un solo juego de iconos: rejilla de 24, trazo de 1,6 con puntas redondas, sin
 // rellenos ni transparencias (solo puntos pequeños donde hacen falta).
@@ -267,6 +269,8 @@ export function crearHerramientas(v) {
     confirmarNota();
     if (curso) terminar(true);
     herr = h;
+    const gi = delGrupo(h);
+    if (gi >= 0 && enGrupo[gi] !== h) { enGrupo[gi] = h; enseñar(gi, h); anotar("grupos", enGrupo); }
     curso = gesto = cursor = null;
     rastro = []; paralela = null;
     if (h !== "mano") sel = null;
@@ -1459,9 +1463,51 @@ export function crearHerramientas(v) {
     barra.append(b);
     return b;
   };
-  for (const h of ORDEN) {
-    if (!h) barra.append(crear("hr"));
-    else enBarra(h, `${T[h].n} (${T[h].k.toUpperCase()})`, () => elegir(herr === h ? "mano" : h)).dataset.h = h;
+  // Herramientas agrupadas: cada botón enseña la última que se usó de su grupo y la
+  // flechita de la esquina (o mantener pulsado, o el botón derecho) despliega las demás.
+  const enGrupo = GRUPOS.map((g, i) => (g.includes(leer("grupos", [])[i]) ? leer("grupos", [])[i] : g[0]));
+  const delGrupo = (h) => GRUPOS.findIndex((g) => g.includes(h));
+  const botonesG = GRUPOS.map((g, i) => {
+    if (SEPARA.has(i)) barra.append(crear("hr"));
+    const caja = crear("div", "grupoH");
+    barra.append(caja);
+    let reloj = 0, largo = false;
+    const b = boton("", () => { if (!largo) elegir(herr === b.dataset.h ? "mano" : b.dataset.h); });
+    caja.append(b);
+    if (g.length < 2) return b;
+    const f = boton("", () => desplegar(i));
+    f.className = "desplegar";
+    f.dataset.tiene = g.join(" ");
+    f.setAttribute("aria-haspopup", "menu");
+    f.setAttribute("aria-expanded", "false");
+    f.setAttribute("aria-label", `Más herramientas: ${g.map((h) => T[h].n.toLowerCase()).join(", ")}`);
+    f.tabIndex = -1;
+    caja.append(f);
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); desplegar(i, false); });
+    // Con el dedo: mantener pulsado despliega el grupo (y el toque no elige).
+    b.addEventListener("pointerdown", (e) => { largo = false; if (e.pointerType !== "mouse") reloj = setTimeout(() => { largo = true; desplegar(i, false); }, 450); });
+    for (const t of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(t, () => clearTimeout(reloj));
+    return b;
+  });
+  function enseñar(i, h) {
+    const b = botonesG[i], t = `${T[h].n} (${T[h].k.toUpperCase()})`;
+    b.innerHTML = icono(h);
+    b.dataset.h = h;
+    b.title = t;
+    b.setAttribute("aria-label", t);
+  }
+  GRUPOS.forEach((g, i) => enseñar(i, enGrupo[i]));
+  function desplegar(i, alternar = true) {
+    const f = botonesG[i].nextElementSibling;
+    if (!alternar && menuDe === f) return;
+    abrirMenu(f, null, () => GRUPOS[i].map((h) => [T[h].n, herr === h, () => elegir(h), true, h, T[h].k.toUpperCase(), h]));
+    // En la barra del costado, el grupo se abre a la derecha del botón.
+    if (!estrecha()) {
+      const r = botonesG[i].getBoundingClientRect(), m = $("menu");
+      m.style.left = r.right + 10 + "px";
+      m.style.top = Math.min(innerHeight - m.offsetHeight - 8, r.top - 6) + "px";
+      m.style.bottom = "auto";
+    }
   }
   barra.append(crear("hr"));
   enBarra("deshacer", "Deshacer (Ctrl+Z)", deshacer).id = "deshacer";
@@ -1586,9 +1632,11 @@ export function crearHerramientas(v) {
     menuDe = b;
     b.setAttribute("aria-expanded", "true");
     const m = $("menu");
-    const pintarlo = () => m.replaceChildren(crear("p", "", titulo), ...filas().map(([t, on, f, cierra, ic]) => {
+    const pintarlo = () => m.replaceChildren(...(titulo ? [crear("p", "", titulo)] : []), ...filas().map(([t, on, f, cierra, ic, tecla, elige]) => {
       const o = boton(t, () => { f(); if (cierra) cerrarMenu(); else { pintarlo(); refrescar(); } });
       if (ic) { o.insertAdjacentHTML("afterbegin", icono(ic)); o.classList.add("conIcono"); }
+      if (tecla) o.append(crear("kbd", "", tecla));
+      if (elige) { o.dataset.elige = elige; o.classList.toggle("actual", on); }
       o.setAttribute("role", cierra ? "menuitem" : "menuitemcheckbox");
       if (!cierra) o.setAttribute("aria-checked", String(on));
       return o;

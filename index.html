@@ -10,40 +10,41 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=26">
-<script src="arranque.js?v=26"></script>
+<link rel="stylesheet" href="estilos.css?v=27">
+<script src="arranque.js?v=27"></script>
 </head>
 <body>
 <header id="barra">
-  <button id="abrir" class="principal" title="Abrir PDF (Ctrl+O)" data-icono="abrir"><span class="txt">Abrir PDF</span></button>
-  <span id="nombre"></span>
-  <div id="controles" hidden>
-    <button id="verLateral" class="ico" aria-pressed="false" aria-label="Hojas, índice y capas" title="Hojas, índice y capas (Mayús+H)" data-icono="lateral"></button>
+  <div id="islaIzq" class="isla">
+    <button id="abrir" class="principal" title="Abrir PDF (Ctrl+O)" data-icono="abrir"><span class="txt">Abrir PDF</span></button>
+    <div id="accesos" hidden>
+      <i class="separa"></i>
+      <button id="verLateral" class="ico" aria-pressed="false" aria-label="Hojas, índice y capas" title="Hojas, índice y capas (Mayús+H)" data-icono="lateral"></button>
+      <button id="verPanel" class="ico" data-icono="verPanel" aria-pressed="false" title="Mediciones: totales y exportar a Excel (M)" aria-label="Mediciones"></button>
+      <button id="buscar" class="ico" aria-label="Buscar texto" title="Buscar texto (Ctrl+F)" data-icono="buscar"></button>
+      <i class="separa"></i>
+      <div class="grupo extras">
+      <button id="girar" class="ico" data-icono="girarDer" aria-label="Girar la vista" title="Girar la vista 90°, sin cambiar el PDF (G; Mayús+G al otro lado)"></button>
+      <button id="imprimir" class="ico" data-icono="imprimir" aria-label="Imprimir la hoja" title="Imprimir la hoja (Ctrl+P)"></button>
+      <button id="guardarImagen" class="ico" data-icono="imagen" aria-label="Guardar la hoja como imagen" title="Guardar la hoja como imagen PNG (Mayús+I)"></button>
+      <button id="comparar" class="ico" data-icono="comparar" aria-pressed="false" aria-label="Comparar con otra revisión" title="Comparar con otra revisión del plano (Mayús+V)"></button>
+    </div>
+      <button id="verTiempos" class="ico" aria-pressed="false" aria-label="Mostrar tiempos" title="Mostrar tiempos (I)" data-icono="tiempos"></button>
+      <button id="masOpciones" class="ico" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones" title="Más opciones y atajos de teclado" data-icono="puntos"></button>
+    </div>
+  </div>
+  <div id="controles" class="isla" hidden>
+    <span id="nombre"></span>
     <div class="grupo paginas">
       <button id="anterior" class="ico" aria-label="Página anterior" title="Página anterior (Ctrl+↑)" data-icono="anterior"></button>
       <input id="pagina" inputmode="numeric" aria-label="Ir a la página" value="1">
       <span id="total"></span>
       <button id="siguiente" class="ico" aria-label="Página siguiente" title="Página siguiente (Ctrl+↓)" data-icono="siguiente"></button>
     </div>
-    <div class="grupo zoom">
-      <button id="menos" class="ico" aria-label="Alejar" title="Alejar (−)" data-icono="menos"></button>
-      <button id="zoom" aria-haspopup="menu" aria-expanded="false" title="Zoom: tamaño real (1), al ancho (2), página entera (0)">100 %</button>
-      <button id="mas" class="ico" aria-label="Acercar" title="Acercar (+)" data-icono="mas"></button>
-      <button id="ancho" class="ico" aria-label="Ajustar al ancho" title="Ajustar al ancho (2)" data-icono="ancho"></button>
-      <button id="entera" class="ico" aria-label="Página entera" title="Página entera (0)" data-icono="entera"></button>
-    </div>
-    <button id="buscar" class="ico" aria-label="Buscar texto" title="Buscar texto (Ctrl+F)" data-icono="buscar"></button>
-    <button id="verTiempos" class="ico" aria-pressed="false" aria-label="Mostrar tiempos" title="Mostrar tiempos (I)" data-icono="tiempos"></button>
-    <div class="grupo extras">
-      <button id="girar" class="ico" data-icono="girarDer" aria-label="Girar la vista" title="Girar la vista 90°, sin cambiar el PDF (G; Mayús+G al otro lado)"></button>
-      <button id="imprimir" class="ico" data-icono="imprimir" aria-label="Imprimir la hoja" title="Imprimir la hoja (Ctrl+P)"></button>
-      <button id="guardarImagen" class="ico" data-icono="imagen" aria-label="Guardar la hoja como imagen" title="Guardar la hoja como imagen PNG (Mayús+I)"></button>
-      <button id="comparar" class="ico" data-icono="comparar" aria-pressed="false" aria-label="Comparar con otra revisión" title="Comparar con otra revisión del plano (Mayús+V)"></button>
-    </div>
-    <button id="masOpciones" class="ico" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones" title="Más opciones y atajos de teclado" data-icono="puntos"></button>
     <button id="guardar" title="Descargar el PDF con las anotaciones (Ctrl+S)" data-icono="guardar"><span class="txt">Guardar PDF</span></button>
   </div>
 </header>
+<div id="flotan">
 <div id="buscador" role="search" hidden>
   <input id="textoBuscar" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar en el PDF" aria-label="Texto a buscar">
   <span id="cuentaBuscar" aria-live="polite"></span>
@@ -72,6 +73,7 @@
   <label id="campoDesfase" hidden title="Tras los dos extremos, un tercer punto dice dónde va la línea de cota (Mayús+D)"><input id="desfase" type="checkbox"> <span>Cota desplazada</span></label>
   <button id="editarTexto" hidden title="Editar el texto (Intro)">Editar texto</button>
   <button id="borrar" hidden title="Borrar (Supr)">Borrar</button>
+</div>
 </div>
 <div id="cuerpo">
   <nav id="herramientas" aria-label="Herramientas" hidden></nav>
@@ -115,19 +117,28 @@
   </aside>
 </div>
 <footer id="estado" hidden>
-  <button id="escala">Sin escala</button>
-  <span class="hueco"></span>
-  <button id="orto" class="icono" data-icono="orto" aria-pressed="false" title="Orto: solo horizontal y vertical; también manteniendo Mayús (F8)" aria-label="Orto"></button>
-  <span class="doble"><button id="polar" class="icono" data-icono="polar" aria-pressed="true" aria-label="Rastreo polar"></button><button id="polarMenu" class="flecha" data-icono="menu" aria-haspopup="menu" aria-expanded="false" title="Ángulo del rastreo polar" aria-label="Ángulo del rastreo polar"></button></span>
-  <span class="doble"><button id="iman" class="icono" data-icono="iman" aria-pressed="true" aria-label="Referencia a objetos"></button><button id="imanMenu" class="flecha" data-icono="menu" aria-haspopup="menu" aria-expanded="false" title="Qué puntos busca la referencia a objetos" aria-label="Tipos de referencia a objetos"></button></span>
-  <button id="rastreo" class="icono" data-icono="rastreo" aria-pressed="true" title="Rastreo: alinéate con los vértices de lo que dibujas y con los puntos en los que te paras un momento (F11)" aria-label="Rastreo de referencias"></button>
-  <i class="separa"></i>
-  <button id="grosores" class="icono" data-icono="grosores" aria-pressed="true" title="Mostrar grosor de línea (W)" aria-label="Mostrar grosor de línea"></button>
-  <button id="anotFinas" class="icono" data-icono="anotFinas" aria-pressed="true" title="Anotaciones finas: al acercarte no engordan ni tapan el plano; el PDF guardado lleva su grosor (Mayús+W)" aria-label="Anotaciones finas"></button>
-  <button id="rueda" class="icono" data-icono="rueda" aria-pressed="false" aria-label="La rueda del ratón amplía"></button>
-  <button id="lupa" class="icono" data-icono="lupa" aria-pressed="false" title="Ampliador que sigue al cursor al marcar puntos (Mayús+Z)" aria-label="Ampliador del cursor"></button>
-  <i class="separa"></i>
-  <button id="verPanel" class="icono" data-icono="verPanel" aria-pressed="false" title="Mediciones: totales y exportar a Excel (M)" aria-label="Mediciones"></button>
+  <div id="ayudas" class="isla">
+    <button id="escala">Sin escala</button>
+    <i class="separa"></i>
+    <button id="orto" class="icono" data-icono="orto" aria-pressed="false" title="Orto: solo horizontal y vertical; también manteniendo Mayús (F8)" aria-label="Orto"></button>
+    <span class="doble"><button id="polar" class="icono" data-icono="polar" aria-pressed="true" aria-label="Rastreo polar"></button><button id="polarMenu" class="flecha" data-icono="menu" aria-haspopup="menu" aria-expanded="false" title="Ángulo del rastreo polar" aria-label="Ángulo del rastreo polar"></button></span>
+    <span class="doble"><button id="iman" class="icono" data-icono="iman" aria-pressed="true" aria-label="Referencia a objetos"></button><button id="imanMenu" class="flecha" data-icono="menu" aria-haspopup="menu" aria-expanded="false" title="Qué puntos busca la referencia a objetos" aria-label="Tipos de referencia a objetos"></button></span>
+    <button id="rastreo" class="icono" data-icono="rastreo" aria-pressed="true" title="Rastreo: alinéate con los vértices de lo que dibujas y con los puntos en los que te paras un momento (F11)" aria-label="Rastreo de referencias"></button>
+    <i class="separa"></i>
+    <button id="grosores" class="icono" data-icono="grosores" aria-pressed="true" title="Mostrar grosor de línea (W)" aria-label="Mostrar grosor de línea"></button>
+    <button id="anotFinas" class="icono" data-icono="anotFinas" aria-pressed="true" title="Anotaciones finas: al acercarte no engordan ni tapan el plano; el PDF guardado lleva su grosor (Mayús+W)" aria-label="Anotaciones finas"></button>
+    <button id="rueda" class="icono" data-icono="rueda" aria-pressed="false" aria-label="La rueda del ratón amplía"></button>
+    <button id="lupa" class="icono" data-icono="lupa" aria-pressed="false" title="Ampliador que sigue al cursor al marcar puntos (Mayús+Z)" aria-label="Ampliador del cursor"></button>
+  </div>
+  <div id="islaZoom" class="isla">
+    <div class="grupo zoom">
+        <button id="menos" class="ico" aria-label="Alejar" title="Alejar (−)" data-icono="menos"></button>
+        <button id="zoom" aria-haspopup="menu" aria-expanded="false" title="Zoom: tamaño real (1), al ancho (2), página entera (0)">100 %</button>
+        <button id="mas" class="ico" aria-label="Acercar" title="Acercar (+)" data-icono="mas"></button>
+        <button id="ancho" class="ico" aria-label="Ajustar al ancho" title="Ajustar al ancho (2)" data-icono="ancho"></button>
+        <button id="entera" class="ico" aria-label="Página entera" title="Página entera (0)" data-icono="entera"></button>
+      </div>
+  </div>
 </footer>
 <dialog id="dlgClave">
   <form method="dialog">
@@ -191,6 +202,6 @@
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=26"></script>
+<script type="module" src="app.js?v=27"></script>
 </body>
 </html>

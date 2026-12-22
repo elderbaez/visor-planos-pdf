@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=26";
-import { crearBuscador } from "./buscar.js?v=26";
-import { crearExtras } from "./extras.js?v=26";
+import { crearHerramientas } from "./herramientas.js?v=27";
+import { crearBuscador } from "./buscar.js?v=27";
+import { crearExtras } from "./extras.js?v=27";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=26";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=27";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=26", { type: "module" });
+  const w = new Worker("worker.js?v=27", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -220,7 +220,8 @@ async function abrirArchivo(archivo, clave = "") {
   archivoActual = archivo;
   peticionAbrir = peticion;
   maquetar();
-  for (const id of ["controles", "riel", "opciones", "herramientas", "estado"]) $(id).hidden = false;
+  for (const id of ["controles", "accesos", "riel", "opciones", "herramientas", "estado"]) $(id).hidden = false;
+  document.body.classList.add("conDoc");
   herr.abrir(archivo);
   $("total").textContent = "/ " + n.toLocaleString("es");
   modo = "ancho";
@@ -272,7 +273,8 @@ function maquetar() {
 function volverAlInicio() {
   cerrar();
   $("inicio").hidden = false;
-  for (const id of ["controles", "riel", "tiempos", "opciones", "herramientas", "panel", "estado"]) $(id).hidden = true;
+  for (const id of ["controles", "accesos", "riel", "tiempos", "opciones", "herramientas", "panel", "estado"]) $(id).hidden = true;
+  document.body.classList.remove("conDoc");
   $("nombre").textContent = "";
   document.title = "Visor de planos PDF";
   pedirDibujo();
@@ -306,11 +308,20 @@ function paginaEn(y) {
   return a;
 }
 
+// Lo que tapan los paneles que flotan sobre la hoja (cabecera, herramientas y barra de
+// abajo): la hoja se encaja y se centra en lo que queda libre.
+let libre = { a: 0, b: 0, i: 0, d: 0 };
+function huecos() {
+  const v = $("vista").getBoundingClientRect(), tapa = (id) => { const e = $(id); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width && r.height && r.right > v.left && r.left < v.right && r.bottom > v.top && r.top < v.bottom ? r : null; };
+  const c = tapa("barra"), e = tapa("estado"), h = tapa("herramientas");
+  libre = { a: c ? Math.max(0, c.bottom - v.top) : 0, b: e ? Math.max(0, v.bottom - e.top) : 0, i: h ? Math.max(0, h.right - v.left) : 0, d: 0 };
+}
 function limitar() {
-  const mw = W / cam.z / 2, mh = H / cam.z / 2, m = 24 / cam.z;
-  const lx = Math.max(0, doc.ancho / 2 + m - mw);
-  cam.x = cota(cam.x, -lx, lx);
-  cam.y = doc.alto + 2 * m <= 2 * mh ? doc.alto / 2 : cota(cam.y, mh - m, doc.alto + m - mh);
+  const { a, b, i, d } = libre, ox = (i - d) / 2 / cam.z, oy = (a - b) / 2 / cam.z;
+  const mw = (W - i - d) / cam.z / 2, mh = (H - a - b) / cam.z / 2, m = 24 / cam.z;
+  const lx = Math.max(0, doc.ancho / 2 + m - mw), y = cam.y + oy;
+  cam.x = cota(cam.x + ox, -lx, lx) - ox;
+  cam.y = (doc.alto + 2 * m <= 2 * mh ? doc.alto / 2 : cota(y, mh - m, doc.alto + m - mh)) - oy;
 }
 
 /** Cambia el zoom dejando quieto el punto de pantalla (px, py). */
@@ -340,10 +351,11 @@ function mover(dx, dy) {
 function ajustar(p = paginaEn(cam.y)) {
   if (!doc) return;
   const w = doc.tam[p * 2], h = doc.tam[p * 2 + 1];
-  const za = (W - 48) / w, zh = (H - 48) / h;
+  huecos();
+  const { a, b, i, d } = libre, za = (W - i - d - 48) / w, zh = (H - a - b - 48) / h;
   cam.z = cota(modo === "entera" ? Math.min(za, zh) : za, ZOOM_MIN, ZOOM_MAX);
-  cam.x = 0;
-  cam.y = modo === "entera" ? doc.y[p] + h / 2 : doc.y[p] + (H / 2 - 24) / cam.z;
+  cam.x = -(i - d) / 2 / cam.z;
+  cam.y = modo === "entera" ? doc.y[p] + h / 2 - (a - b) / 2 / cam.z : doc.y[p] + (H / 2 - a - 24) / cam.z;
   limitar();
   clearTimeout(relojZoom);
   nitido = cam.z * dpr;
@@ -354,7 +366,7 @@ function irA(p) {
   if (!doc) return;
   p = cota(p, 0, doc.n - 1);
   if (modo) return ajustar(p);
-  cam.y = doc.y[p] + (H / 2 - 24) / cam.z;
+  cam.y = doc.y[p] + (H / 2 - libre.a - 24) / cam.z;
   limitar();
   pedirDibujo();
 }
@@ -573,6 +585,7 @@ function medir() {
   dpr = window.devicePixelRatio || 1;
   const r = $("vista").getBoundingClientRect();
   W = r.width; H = r.height;
+  huecos();
   lienzo.width = Math.max(1, Math.round(W * dpr));
   lienzo.height = Math.max(1, Math.round(H * dpr));
   if (!doc) return dibujar();
