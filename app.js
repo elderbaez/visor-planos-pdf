@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=15";
-import { crearBuscador } from "./buscar.js?v=15";
-import { crearExtras } from "./extras.js?v=15";
+import { crearHerramientas } from "./herramientas.js?v=16";
+import { crearBuscador } from "./buscar.js?v=16";
+import { crearExtras } from "./extras.js?v=16";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=15";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=16";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=15", { type: "module" });
+  const w = new Worker("worker.js?v=16", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -769,6 +769,21 @@ const tocando = new Set();
 addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") tocando.add(e.pointerId); }, true);
 for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => tocando.delete(e.pointerId), true);
 let gesto = null;
+// Con ?diagnostico en la dirección se ven en pantalla los eventos que llegan al pellizcar.
+if (/[?&]diagnostico\b/.test(location.search)) {
+  const caja = document.createElement("pre"), n = {};
+  Object.assign(caja.style, { position: "fixed", left: "8px", top: "60px", zIndex: 99, margin: 0, padding: "8px", maxWidth: "92vw", whiteSpace: "pre-wrap", font: "12px/1.35 ui-monospace, monospace", background: "rgba(255,255,220,.95)", border: "1px solid #999", borderRadius: "6px", pointerEvents: "none" });
+  document.body.append(caja);
+  const vv = window.visualViewport;
+  const pintar = () => { caja.textContent = [`${navigator.userAgent.replace(/^Mozilla\/5.0 /, "").slice(0, 90)}`, `toques máx ${navigator.maxTouchPoints} · app ${matchMedia("(display-mode: standalone)").matches || navigator.standalone ? "sí" : "no"} · escala página ${vv ? vv.scale.toFixed(2) : "?"}`, ...Object.entries(n).map(([k, v]) => `${k}: ${v}`)].join("\n"); };
+  const contar = (k, x = "") => { const [c] = String(n[k] ?? "0").split(" "); n[k] = `${+c + 1} ${x}`; pintar(); };
+  for (const t of ["gesturestart", "gesturechange", "gestureend"]) addEventListener(t, (e) => contar(t, `escala ${e.scale?.toFixed(2)} cancelado ${e.defaultPrevented}`)); // después de cancelarlo
+  addEventListener("wheel", (e) => contar(e.ctrlKey ? "rueda con ctrl" : "rueda", `dy ${e.deltaY.toFixed(1)} modo ${e.deltaMode}`), { capture: true, passive: true });
+  for (const t of ["pointerdown", "pointermove"]) addEventListener(t, (e) => contar(`${t} ${e.pointerType}`), { capture: true, passive: true });
+  for (const t of ["touchstart", "touchmove"]) addEventListener(t, (e) => contar(t, `${e.touches.length} dedos escala ${e.scale ?? "-"}`), { capture: true, passive: true });
+  vv?.addEventListener("resize", pintar);
+  pintar();
+}
 for (const t of ["gesturestart", "gesturechange", "gestureend"]) {
   document.addEventListener(t, (e) => {
     e.preventDefault();
