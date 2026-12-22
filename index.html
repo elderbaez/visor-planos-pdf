@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:">
 <title>Visor de planos PDF</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="estilos.css?v=8">
-<script src="arranque.js?v=8"></script>
+<link rel="stylesheet" href="estilos.css?v=9">
+<script src="arranque.js?v=9"></script>
 </head>
 <body>
 <header id="barra">
@@ -40,7 +40,7 @@
   <datalist id="grupos"></datalist>
   <div id="colores" hidden></div>
   <label id="campoGrosor" hidden>Grosor <select id="grosor"></select></label>
-  <label id="campoTam" hidden>Letra <select id="tamTexto"><option>6</option><option>9</option><option>12</option><option>18</option><option>28</option><option>48</option></select></label>
+  <label id="campoTam" hidden>Letra <select id="tamTexto"><option value="1">1</option><option value="1.5">1,5</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option>6</option><option>9</option><option>12</option><option>18</option><option>28</option><option>48</option></select></label>
   <div id="campoLupa" class="grupo" hidden>
     <span class="segmentos" role="group" aria-label="Forma"><button id="formaRect" title="Zona y recuadro rectangulares" aria-label="Rectangular"></button><button id="formaCirculo" title="Zona y recuadro circulares" aria-label="Circular"></button></span>
     <label>Zoom <input id="aumento" type="range" min="2" max="8" step="1" value="3"> <b id="verAumento">×3</b></label>
@@ -140,6 +140,6 @@
 </dialog>
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

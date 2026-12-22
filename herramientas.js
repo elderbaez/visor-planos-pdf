@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=8";
+import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=9";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -550,7 +550,7 @@ export function crearHerramientas(v) {
   function efectivos(a, fina = anotFinas) {
     const z = v.cam.z;
     if (a.tipo === "tabla") return { w: a.grosor, tam: a.tam, min: 0 }; // es parte del plano: se ve a su tamaño
-    const r = { w: Math.max(a.grosor, (a.tipo === "marcador" ? 4 : 1.5) / z), tam: Math.max(a.tam, (a.tipo === "conteo" ? 13 : 12) / z), min: 34 / z };
+    const r = { w: Math.max(a.grosor, (a.tipo === "marcador" ? 4 : 1.5) / z), tam: Math.max(a.tam, (a.tipo === "conteo" ? 13 : 8) / z), min: 34 / z };
     if (fina && a.tipo !== "marcador") r.w = 1.5 / z;
     if (fina && a.tipo !== "texto") r.tam = Math.min(r.tam, (a.tipo === "conteo" ? 16 : 15) / z);
     return r;
@@ -955,7 +955,7 @@ export function crearHerramientas(v) {
   /** Letra de la tabla según el tamaño de la hoja: legible al imprimirla. */
   function tamDeTabla(p) {
     const [w, h] = v.tam(p), q = Math.max(w, h) / 110;
-    return [6, 9, 12, 18, 28, 48].reduce((m, x) => (Math.abs(x - q) < Math.abs(m - q) ? x : m), 9);
+    return [1, 1.5, 2, 3, 4, 6, 9, 12, 18, 28, 48].reduce((m, x) => (Math.abs(x - q) < Math.abs(m - q) ? x : m), 9);
   }
 
   // ---------- Medidas tipo ----------
