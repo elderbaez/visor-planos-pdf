@@ -10,7 +10,7 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Lupa de detalle**: amplía una zona del plano en un recuadro (×2 a ×8, rectangular o circular, con guías) que se
   coloca donde se quiera. En el PDF guardado va en vector.
 - **Barra de estado** como en CAD: orto (F8), rastreo polar (F10), referencia a objetos con sus tipos (F3), rastreo
-  de referencias (F11), grosor de línea, anotaciones finas (en pantalla no engordan al acercarte ni tapan el plano; el PDF guardado lleva su grosor) y ampliador del cursor.
+  de referencias (F11), grosor de línea, anotaciones finas (en pantalla no engordan al acercarte ni tapan el plano; el PDF guardado lleva su grosor) y ampliador del cursor. Lo que se está dibujando sale siempre fino y medio transparente.
 - **Medidas tipo** (como el Tool Chest de Bluebeam): materiales o elementos con nombre, herramienta (distancia,
   longitud en polilínea, área o conteo), color y grosor, para reutilizarlos en cualquier PDF. Cambiar una cambia lo ya
   medido con ella. Se exportan e importan en un archivo para llevarlas a otro equipo.

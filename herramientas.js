@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=7";
+import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=8";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -587,7 +587,9 @@ export function crearHerramientas(v) {
     return c;
   }
 
-  function pintarUna(ctx, a, num, fina = anotFinas) {
+  /** `velo`: opacidad de todo (lo que se está dibujando va a medias para no tapar
+   *  las líneas que hay que seguir ni los puntos que hay que pinchar). */
+  function pintarUna(ctx, a, num, fina = anotFinas, velo = 1) {
     const g = v.giro(a.pag), z = v.cam.z * v.dpr, S = (x, y) => v.aPantalla(a.pag, [x, y]);
     // Finas, los rellenos y el fondo de los rótulos dejan ver el plano de debajo.
     const veo = fina && a.tipo !== "tabla" ? (a.tipo === "conteo" ? 0.8 : 0.55) : 1;
@@ -605,9 +607,9 @@ export function crearHerramientas(v) {
         if (t.mult) ctx.globalCompositeOperation = "multiply";
         ctx.globalAlpha = t.alfa;
         ctx.lineCap = ctx.lineJoin = "round";
-        if (t.relleno) { ctx.fillStyle = t.relleno; if (!t.mult) ctx.globalAlpha = t.alfa * veo; ctx.fill(); }
+        if (t.relleno) { ctx.fillStyle = t.relleno; ctx.globalAlpha = t.alfa * (t.mult ? 1 : veo) * velo; ctx.fill(); }
         if (t.trazo) {
-          ctx.globalAlpha = t.alfa * (veo < 1 ? 0.85 : 1);
+          ctx.globalAlpha = t.alfa * (veo < 1 ? 0.85 : 1) * velo;
           ctx.strokeStyle = t.trazo;
           ctx.lineWidth = t.w * z;
           if (t.dash) ctx.setLineDash(t.dash.map((d) => d * z));
@@ -619,7 +621,8 @@ export function crearHerramientas(v) {
         ctx.rotate(-(t.ang - g));
         ctx.font = `${s}px Helvetica, Arial, "Liberation Sans", sans-serif`;
         const w = ctx.measureText(t.texto).width, x = (-w * t.al) / 2;
-        if (t.fondo) { ctx.globalAlpha = veo; ctx.fillStyle = "#ffffff"; ctx.fillRect(x - s * 0.18, -s * 0.85, w + s * 0.36, s * 1.1); ctx.globalAlpha = 1; }
+        if (t.fondo) { ctx.globalAlpha = veo * velo; ctx.fillStyle = "#ffffff"; ctx.fillRect(x - s * 0.18, -s * 0.85, w + s * 0.36, s * 1.1); }
+        ctx.globalAlpha = velo;
         ctx.fillStyle = t.color;
         ctx.fillText(t.texto, x, 0);
       }
@@ -638,8 +641,9 @@ export function crearHerramientas(v) {
     if (!curso) return;
     const pts = !curso.libre && cursor?.pag === curso.pag ? [...curso.pts, cursor.pt] : curso.pts;
     if (pts.length < 2 && !curso.libre) return;
-    // Lo que se está dibujando, siempre fino: hay que ver bien el plano para seguirlo.
-    pintarUna(ctx, curso.tipo === "detalle" ? colocar({ ...curso, pts }) : { ...curso, pts }, undefined, true);
+    // Lo que se está dibujando, siempre fino y a media transparencia: hay que ver
+    // bien el plano para seguirlo y pinchar sus puntos.
+    pintarUna(ctx, curso.tipo === "detalle" ? colocar({ ...curso, pts }) : { ...curso, pts }, undefined, true, curso.tipo === "detalle" ? 1 : 0.45);
   }
 
   function pintar(ctx) {
