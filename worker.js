@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js?v=17";
+import { Motor } from "./motor.js?v=18";
 
 const TROZO = 16 << 20;
 let motor = null;

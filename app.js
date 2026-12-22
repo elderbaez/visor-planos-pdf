@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=17";
-import { crearBuscador } from "./buscar.js?v=17";
-import { crearExtras } from "./extras.js?v=17";
+import { crearHerramientas } from "./herramientas.js?v=18";
+import { crearBuscador } from "./buscar.js?v=18";
+import { crearExtras } from "./extras.js?v=18";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=17";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=18";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=17", { type: "module" });
+  const w = new Worker("worker.js?v=18", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -782,7 +782,8 @@ if (/[?&]diagnostico\b/.test(location.search)) {
   Object.assign(caja.style, { position: "fixed", left: "8px", top: "60px", zIndex: 99, margin: 0, padding: "8px", maxWidth: "92vw", whiteSpace: "pre-wrap", font: "12px/1.35 ui-monospace, monospace", background: "rgba(255,255,220,.95)", border: "1px solid #999", borderRadius: "6px", pointerEvents: "none" });
   document.body.append(caja);
   const vv = window.visualViewport;
-  const pintar = () => { caja.textContent = [`${navigator.userAgent.replace(/^Mozilla\/5.0 /, "").slice(0, 90)}`, `toques máx ${navigator.maxTouchPoints} · app ${matchMedia("(display-mode: standalone)").matches || navigator.standalone ? "sí" : "no"} · escala página ${vv ? vv.scale.toFixed(2) : "?"}`, ...Object.entries(n).map(([k, v]) => `${k}: ${v}`)].join("\n"); };
+  const version = new URL(import.meta.url).searchParams.get("v") ?? "?";
+  const pintar = () => { caja.textContent = [`versión ${version} · ${navigator.userAgent.replace(/^Mozilla\/5.0 /, "").slice(0, 90)}`, `toques máx ${navigator.maxTouchPoints} · app ${matchMedia("(display-mode: standalone)").matches || navigator.standalone ? "sí" : "no"} · escala página ${vv ? vv.scale.toFixed(2) : "?"}`, ...Object.entries(n).map(([k, v]) => `${k}: ${v}`)].join("\n"); };
   const contar = (k, x = "") => { const [c] = String(n[k] ?? "0").split(" "); n[k] = `${+c + 1} ${x}`; pintar(); };
   for (const t of ["gesturestart", "gesturechange", "gestureend"]) addEventListener(t, (e) => contar(t, `escala ${e.scale?.toFixed(2)} cancelado ${e.defaultPrevented}`)); // después de cancelarlo
   addEventListener("wheel", (e) => contar(e.ctrlKey ? "rueda con ctrl" : "rueda", `dy ${e.deltaY.toFixed(1)} modo ${e.deltaMode}`), { capture: true, passive: true });
@@ -797,10 +798,12 @@ if (/[?&]diagnostico\b/.test(location.search)) {
 // devuelve la página a su tamaño reescribiendo la etiqueta viewport.
 if (window.visualViewport && TABLETA) {
   const vv = visualViewport, meta = document.querySelector('meta[name="viewport"]'), base = meta.content;
-  let espera = 0;
+  let espera = 0, ocupado = false, antes = 1;
   const devolver = () => {
     const s = vv.scale;
-    if (!(s > 1.02) || !doc) return;
+    if (ocupado || !(s > 1.02) || !doc) return;
+    ocupado = true;
+    diag("zoom de Safari visto", s.toFixed(2));
     const r = lienzo.getBoundingClientRect();
     const cx = cota(vv.offsetLeft + vv.width / 2 - r.left, 0, r.width), cy = cota(vv.offsetTop + vv.height / 2 - r.top, 0, r.height);
     meta.content = base.replace(/,\s*maximum-scale=1/, "").replace(/,\s*user-scalable=no/, "");
@@ -810,10 +813,15 @@ if (window.visualViewport && TABLETA) {
         const vuelta = vv.scale < 1.02;
         diag("zoom de Safari", `${s.toFixed(2)} → ${vv.scale.toFixed(2)} ${vuelta ? "devuelto" : "NO devuelto"}`);
         if (vuelta) zoomEn(cam.z * s, cx, cy);
+        ocupado = false;
       }, 250);
     });
   };
-  vv.addEventListener("resize", () => { clearTimeout(espera); espera = setTimeout(devolver, 250); });
+  const mirar = () => { clearTimeout(espera); espera = setTimeout(devolver, 250); };
+  vv.addEventListener("resize", mirar);
+  vv.addEventListener("scroll", mirar);
+  // Por si Safari no avisa: se mira la escala cada poco; se actúa cuando lleva un rato quieta.
+  setInterval(() => { const s = vv.scale; if (s > 1.02 && Math.abs(s - antes) < 0.005) devolver(); antes = s; }, 300);
 }
 for (const t of ["gesturestart", "gesturechange", "gestureend"]) {
   document.addEventListener(t, (e) => {
