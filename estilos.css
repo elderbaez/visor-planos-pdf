@@ -24,6 +24,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+/* Sin pellizco de la página entera (el plano tiene su propio zoom); los paneles siguen desplazándose. */
+html { touch-action: pan-x pan-y; }
 body { display: flex; flex-direction: column; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--texto); background: var(--fondo); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: 100%; }
 #barra { flex: none; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; background: var(--barra); border-bottom: 1px solid var(--linea); }
 #nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }

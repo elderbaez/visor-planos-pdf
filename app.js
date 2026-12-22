@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=14";
-import { crearBuscador } from "./buscar.js?v=14";
-import { crearExtras } from "./extras.js?v=14";
+import { crearHerramientas } from "./herramientas.js?v=15";
+import { crearBuscador } from "./buscar.js?v=15";
+import { crearExtras } from "./extras.js?v=15";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=14";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=15";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=14", { type: "module" });
+  const w = new Worker("worker.js?v=15", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -762,8 +762,26 @@ lienzo.addEventListener("pointercancel", (e) => {
 lienzo.addEventListener("pointerleave", () => herr.salir());
 lienzo.addEventListener("dblclick", (e) => { if (doc && !herr.dobleClic(e.offsetX, e.offsetY)) zoomEn(cam.z * 2, e.offsetX, e.offsetY); });
 lienzo.addEventListener("contextmenu", (e) => { e.preventDefault(); if (doc && e.pointerType !== "touch") herr.terminar(); });
-// Safari ampliaría la página entera al pellizcar.
-for (const t of ["gesturestart", "gesturechange"]) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+// Safari ampliaría la página entera al pellizcar. Con los dedos en la pantalla el
+// zoom lo llevan los punteros (arriba); el pellizco del trackpad (Magic Keyboard en
+// el iPad o iPhone, o el Mac) solo llega como gesto de Safari: con él se amplía el plano.
+const tocando = new Set();
+addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") tocando.add(e.pointerId); }, true);
+for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => tocando.delete(e.pointerId), true);
+let gesto = null;
+for (const t of ["gesturestart", "gesturechange", "gestureend"]) {
+  document.addEventListener(t, (e) => {
+    e.preventDefault();
+    if (t === "gestureend") { gesto = null; return; }
+    if (t === "gesturestart") {
+      const r = lienzo.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      const dentro = x >= 0 && y >= 0 && x <= r.width && y <= r.height;
+      gesto = doc && !tocando.size && (dentro || !e.clientX) ? { z: cam.z, x: dentro ? x : W / 2, y: dentro ? y : H / 2 } : null;
+      return;
+    }
+    if (gesto && !tocando.size && e.scale > 0) zoomEn(gesto.z * e.scale, gesto.x, gesto.y);
+  }, { passive: false });
+}
 
 let agarre = null;
 $("riel").addEventListener("pointerdown", (e) => {
