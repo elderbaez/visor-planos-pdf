@@ -90,6 +90,21 @@ export class Motor {
     });
   }
 
+  /** Dónde sale `texto` en la hoja `n`: [{ cajas: [[x,y]×4]…, antes, hallado, despues }]. */
+  buscar(n, texto) {
+    const b = new TextEncoder().encode(texto);
+    if (!b.length) return [];
+    const p = this.reservar(b.length);
+    this.mem(p, b.length).set(b);
+    const s = this.x.buscar(n, p, b.length) >>> 0;
+    if (!s) return [];
+    return new TextDecoder().decode(this.mem(s, this.x.largo())).split("\n").filter(Boolean).map((l) => {
+      const [c, antes, hallado, despues] = l.split("\t"), v = c.split(" ").map(Number), cajas = [];
+      for (let i = 0; i + 7 < v.length; i += 8) cajas.push([[v[i], v[i + 1]], [v[i + 2], v[i + 3]], [v[i + 4], v[i + 5]], [v[i + 6], v[i + 7]]]);
+      return { cajas, antes, hallado, despues };
+    });
+  }
+
   /** Bytes que hay que añadir al final del PDF para guardar las anotaciones. */
   anotar(lote) {
     const b = new TextEncoder().encode(lote), p = this.reservar(b.length);

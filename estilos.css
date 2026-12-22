@@ -100,6 +100,14 @@ dialog .izquierda { margin-right: auto; }
 #aumento { width: 90px; vertical-align: middle; accent-color: var(--acento); min-height: 0; }
 #verAumento { font-variant-numeric: tabular-nums; }
 #archivo { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+#buscador { flex: none; display: flex; align-items: center; gap: 6px; height: 45px; padding: 0 12px; background: var(--barra); border-bottom: 1px solid var(--linea); }
+#buscador[hidden] { display: none; }
+#textoBuscar { width: min(320px, 40vw); }
+#cuentaBuscar { min-width: 64px; color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#cuentaBuscar.nada { color: #c0392b; }
+#contextoBuscar { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--suave); }
+#contextoBuscar mark { background: #ffb340; color: #111; border-radius: 2px; }
+#buscador #cerrarBuscar { margin-left: auto; }
 #opciones { flex: none; display: flex; align-items: center; gap: 8px; height: 45px; padding: 0 12px; overflow-x: auto; overflow-y: hidden; background: var(--barra); border-bottom: 1px solid var(--linea); scrollbar-width: none; }
 #opciones::-webkit-scrollbar { display: none; }
 #opciones > * { flex: none; }
@@ -179,6 +187,9 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
   #pagina { width: 42px; padding: 4px 6px; }
   #zoom { min-width: 54px; padding: 4px 6px; }
   #opciones { padding: 0 8px; }
+  #buscador { padding: 0 8px; gap: 4px; }
+  #textoBuscar { flex: 1; width: auto; min-width: 0; }
+  #contextoBuscar { display: none; }
   #opciones.vacia { height: 0; border: 0; overflow: visible; }
   /* La pista flota un momento sobre la hoja. */
   #pista { position: fixed; z-index: 2; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: 6px 14px; border-radius: 16px; background: var(--barra); border: 1px solid var(--linea); box-shadow: 0 2px 10px rgb(0 0 0 / .15); white-space: normal; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }

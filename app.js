@@ -1,5 +1,6 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=9";
+import { crearHerramientas } from "./herramientas.js?v=10";
+import { crearBuscador } from "./buscar.js?v=10";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -14,14 +15,14 @@ const TABLETA = /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.ma
 const MOVIL = TABLETA && Math.min(screen.width, screen.height) < 600;
 const MAX_MOSAICOS = MOVIL ? 64 : TABLETA ? 110 : 360; // 1 MB cada uno
 const MAX_PREVIAS = MOVIL ? 16 : TABLETA ? 30 : 120;
-const ZOOM_MIN = 0.02, ZOOM_MAX = 80;
+const ZOOM_MIN = 0.02, ZOOM_MAX = 400; // hasta 30 000 %
 const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 
 /** Compila el motor: con SIMD si el navegador lo admite y, si no, el básico. */
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=9";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=10";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -63,7 +64,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=9", { type: "module" });
+  const w = new Worker("worker.js?v=10", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -338,6 +339,7 @@ function dibujar() {
     medidas.nitido ??= performance.now() - medidas.inicio;
     if (desdeZoom !== null) { medidas.zoom = performance.now() - desdeZoom; desdeZoom = null; }
   }
+  buscador.pintar(ctx);
   herr.pintar(ctx);
   barraDeEstado();
 }
@@ -536,7 +538,7 @@ function deVista(p, u, v) {
   return g === 90 ? [x0 + v, y0 + u] : g === 180 ? [x1 - u, y0 + v] : g === 270 ? [x1 - v, y1 - u] : [x0 + u, y1 - v];
 }
 
-const herr = crearHerramientas({
+const api = {
   lienzo, avisar, geo, enVista, deVista, origen, visibles, pintarHojas,
   redibujar: pedirDibujo,
   pagina: paginaActual,
@@ -565,7 +567,10 @@ const herr = crearHerramientas({
     cam = { x: cam.x + (x - W / 2) / cam.z - (cx - W / 2) / z, y: cam.y + (y - H / 2) / cam.z - (cy - H / 2) / z, z };
     try { f(); } finally { cam = antes; }
   },
-  mirar(p, pt) {
+  get H() { return H; },
+  /** Lleva el punto `pt` de la hoja `p` al centro (y, con `z`, a ese zoom). */
+  mirar(p, pt, z) {
+    if (z) { cam.z = cota(z, ZOOM_MIN, ZOOM_MAX); nitido = cam.z * dpr; desdeZoom = performance.now(); }
     const [u, v] = enVista(p, pt);
     cam.x = u - doc.tam[p * 2] / 2;
     cam.y = doc.y[p] + v;
@@ -573,7 +578,9 @@ const herr = crearHerramientas({
     limitar();
     pedirDibujo();
   },
-});
+};
+const herr = crearHerramientas(api);
+const buscador = crearBuscador(api);
 
 // Botón "Mostrar grosor de línea", como en CAD: apagado, todo se pinta con el trazo mínimo.
 function verFinas(si) {
@@ -600,10 +607,19 @@ addEventListener("drop", (e) => {
   if (f) abrirArchivo(f);
 });
 
+// La rueda desplaza (Ctrl+rueda amplía), o amplía como en CAD si se elige así
+// en el menú del zoom (entonces se desplaza arrastrando con el botón central).
+let ruedaAmplia = (() => { try { return localStorage.getItem("visor-rueda") === "ampliar"; } catch { return false; } })();
+function ponerRueda(si) {
+  ruedaAmplia = si;
+  try { localStorage.setItem("visor-rueda", si ? "ampliar" : "desplazar"); } catch { /* navegación privada */ }
+  avisar(si ? "La rueda amplía; arrastra con el botón central para desplazarte." : "La rueda desplaza; Ctrl+rueda amplía.", 3000);
+}
 lienzo.addEventListener("wheel", (e) => {
   e.preventDefault();
   const u = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? H : 1;
-  if (e.ctrlKey || e.metaKey) zoomEn(cam.z * Math.exp(-cota(e.deltaY * u, -120, 120) * 0.0025), e.offsetX, e.offsetY);
+  const amplia = e.ctrlKey || e.metaKey || (ruedaAmplia && !e.shiftKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX));
+  if (amplia) zoomEn(cam.z * Math.exp(-cota(e.deltaY * u, -120, 120) * 0.0025), e.offsetX, e.offsetY);
   else if (e.shiftKey && !e.deltaX) mover(e.deltaY * u, 0);
   else mover(e.deltaX * u, e.deltaY * u);
 }, { passive: false });
@@ -691,6 +707,10 @@ $("zoom").onclick = () => herr.menu($("zoom"), "Zoom", () => [
   ["Tamaño real (100 %)", false, () => zoomEn(CIEN), true],
   ["Ajustar al ancho", false, () => ponerModo("ancho"), true],
   ["Página entera", false, () => ponerModo("entera"), true],
+  ...(TABLETA ? [] : [
+    ["Rueda del ratón: desplazar", !ruedaAmplia, () => ponerRueda(false)],
+    ["Rueda del ratón: ampliar (como en CAD)", ruedaAmplia, () => ponerRueda(true)],
+  ]),
 ]);
 $("verTiempos").onclick = alternarTiempos;
 $("pagina").addEventListener("keydown", (e) => {
@@ -703,6 +723,7 @@ $("pagina").addEventListener("keydown", (e) => {
 addEventListener("keydown", (e) => {
   const c = e.ctrlKey || e.metaKey;
   if (c && e.key.toLowerCase() === "o") { e.preventDefault(); return elegir(); }
+  if (c && e.key.toLowerCase() === "f" && doc) { e.preventDefault(); return buscador.abrir(); }
   if (!doc || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
   if (e.key === " " && herr.activa && e.target === lienzo) { e.preventDefault(); espacio = true; return; }
   if (herr.tecla(e)) return e.preventDefault();

@@ -2,6 +2,10 @@
 
 Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu equipo y no se envía a ningún sitio.
 
+- **Buscar texto** en todo el PDF (Ctrl+F o la lupa de arriba), sin distinguir mayúsculas ni acentos: resalta lo
+  hallado, dice cuántas veces sale y lleva a cada una con Intro / Mayús+Intro, acercando si la letra es muy pequeña.
+- **Zoom** de 2 % a 30 000 %. En el menú del zoom se elige si la rueda del ratón desplaza (Ctrl+rueda amplía) o amplía
+  como en CAD (entonces se desplaza arrastrando con el botón central).
 - **Medir**: distancias, recorridos y áreas. La escala se lee del plano, se elige o se calibra con una medida conocida.
 - **Contar** elementos por grupos, con totales y exportación a Excel (CSV).
 - **Dibujar** líneas, rectángulos, círculos, flechas, texto y a mano alzada, marcando puntos o escribiendo medidas
