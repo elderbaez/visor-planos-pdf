@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=12";
+import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=13";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -7,6 +7,7 @@ const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111
 // n = nombre, k = tecla, max = puntos con los que acaba, min = mínimo si es abierta
 const T = {
   mano: { n: "Mover y seleccionar", k: "v", pista: "Arrastra para moverte. Toca una anotación para editarla." },
+  seltexto: { n: "Seleccionar texto", k: "s", pista: "Arrastra sobre el texto para seleccionarlo y copiarlo." },
   distancia: { n: "Distancia", k: "d", clase: "medir", max: 2, pista: "Marca los dos extremos." },
   cadena: { n: "Recorrido de varios tramos", k: "c", clase: "medir", min: 2, pista: "Marca cada vértice y termina con Intro." },
   area: { n: "Área y perímetro", k: "a", clase: "medir", min: 3, pista: "Marca el contorno y cierra en el primer punto." },
@@ -24,7 +25,7 @@ const T = {
   detalle: { n: "Lupa de detalle", k: "z", clase: "detallar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona que quieres ampliar." },
   calibrar: { n: "Calibrar", clase: "medir", max: 2, pista: "Marca los extremos de una medida que conozcas." },
 };
-const ORDEN = ["mano", "", "distancia", "cadena", "area", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "", "marcador", "resalte", "", "detalle"];
+const ORDEN = ["mano", "seltexto", "", "distancia", "cadena", "area", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "", "marcador", "resalte", "", "detalle"];
 const ICONOS = {
   mano: '<path d="M5 3l14 8-6 2-3 6z"/>',
   distancia: '<path d="M4 7v10M20 7v10M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/>',
@@ -48,7 +49,14 @@ const ICONOS = {
   iman: '<path d="M4 20l8-8"/><path d="M12 4h8v8h-8z"/>',
   rastreo: '<path d="M3 12h18M12 3v18" stroke-dasharray="2 2.5"/><path d="M9.5 9.5h5v5h-5z"/>',
   grosores: '<path d="M4 6h16" stroke-width="1"/><path d="M4 12h16" stroke-width="2.6"/><path d="M4 18.5h16" stroke-width="4.4"/>',
-  selTexto: '<path d="M9 4h6M9 20h6M12 4v16"/><path d="M4 9h3M4 15h3M17 9h3M17 15h3" opacity=".45"/>',
+  seltexto: '<path d="M9 4h6M9 20h6M12 4v16"/><path d="M4 9h3M4 15h3M17 9h3M17 15h3" opacity=".45"/>',
+  lateral: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/>',
+  girarDer: '<path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.2 4.3v4.2H15"/>',
+  girarIzq: '<path d="M5 12a7 7 0 1 0 2.05-4.95"/><path d="M4.8 4.3v4.2H9"/>',
+  imprimir: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 13.5h10V20H7z"/>',
+  imagen: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8 8"/>',
+  vista: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
+  comparar: '<rect x="3.5" y="3.5" width="11" height="13" rx="1"/><rect x="9.5" y="7.5" width="11" height="13" rx="1" stroke-dasharray="2.4 2"/>',
   anotFinas: '<path d="M4 20L20 4" stroke-width="1"/><path d="M4 12.5L12.5 4" stroke-width="3.6" opacity=".35"/><path d="M11.5 20L20 11.5" stroke-width="3.6" opacity=".35"/>',
   lupa: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v4M12 13.5v4M6.5 12h4M13.5 12h4"/>',
   verPanel: '<path d="M17 5H7l6 7-6 7h10"/>',
@@ -447,6 +455,7 @@ export function crearHerramientas(v) {
   }
 
   function mover(e) {
+    if (herr === "seltexto") return; // de eso se ocupa la selección de texto
     const { offsetX: x, offsetY: y } = e, tactil = e.pointerType !== "mouse";
     if (curso?.libre) {
       const r = lienzo.getBoundingClientRect(), L = e.getCoalescedEvents?.() ?? [];
@@ -1196,7 +1205,7 @@ export function crearHerramientas(v) {
     refrescar();
   }
   for (const n of Object.keys(NOMBRES)) $(n).onclick = () => conmutar(n);
-  for (const b of document.querySelectorAll("#estado [data-icono]")) b.insertAdjacentHTML("afterbegin", icono(b.dataset.icono));
+  for (const b of document.querySelectorAll("#estado [data-icono], #barra [data-icono]")) b.insertAdjacentHTML("afterbegin", icono(b.dataset.icono));
 
   // Menús de las flechitas: tipos de punto del imán y ángulo del polar.
   let menuDe = null;
@@ -1207,8 +1216,9 @@ export function crearHerramientas(v) {
     menuDe = b;
     b.setAttribute("aria-expanded", "true");
     const m = $("menu");
-    const pintarlo = () => m.replaceChildren(crear("p", "", titulo), ...filas().map(([t, on, f, cierra]) => {
+    const pintarlo = () => m.replaceChildren(crear("p", "", titulo), ...filas().map(([t, on, f, cierra, ic]) => {
       const o = boton(t, () => { f(); if (cierra) cerrarMenu(); else { pintarlo(); refrescar(); } });
+      if (ic) { o.insertAdjacentHTML("afterbegin", icono(ic)); o.classList.add("conIcono"); }
       o.setAttribute("role", cierra ? "menuitem" : "menuitemcheckbox");
       if (!cierra) o.setAttribute("aria-checked", String(on));
       return o;
@@ -1258,7 +1268,8 @@ export function crearHerramientas(v) {
     for (const b of barra.querySelectorAll("[data-h]")) b.setAttribute("aria-pressed", String(b.dataset.h === herr));
     $("deshacer").disabled = !pasado.length && !curso;
     $("rehacer").disabled = !futuro.length;
-    lienzo.classList.toggle("preciso", herr !== "mano");
+    lienzo.classList.toggle("preciso", herr !== "mano" && herr !== "seltexto");
+    lienzo.classList.toggle("texto", herr === "seltexto");
     const pista = s ? T[t].n : T[t].pista;
     if ($("pista").textContent !== pista) { $("pista").textContent = pista; mostrarPista(); }
 

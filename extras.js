@@ -156,7 +156,7 @@ export function crearExtras(v) {
   }
 
   function enlaceEn(x, y) {
-    if (!v.doc || textoActivo) return null;
+    if (!v.doc || textoActivo()) return null;
     const c = v.aHoja(x, y);
     if (!c) return null;
     const [px, py] = c.pt, k = 2 / v.cam.z; // un poco de holgura con el dedo
@@ -179,15 +179,9 @@ export function crearExtras(v) {
   }
 
   // ---------- Seleccionar y copiar texto ----------
-  let textoActivo = false, sel = null, arrastre = null, pidiendo = false, otra = null;
-
-  function modoTexto(si = !textoActivo) {
-    textoActivo = si;
-    $("selTexto").setAttribute("aria-pressed", String(si));
-    v.lienzo.classList.toggle("texto", si);
-    if (!si) quitarSeleccion();
-    v.avisar(si ? "Arrastra sobre el texto para seleccionarlo." : "Seleccionar texto: desactivado", 2500);
-  }
+  // Es una herramienta más de la barra (debajo de la flecha).
+  let sel = null, arrastre = null, pidiendo = false, otra = null;
+  const textoActivo = () => v.herramienta === "seltexto";
 
   function quitarSeleccion() {
     sel = null;
@@ -196,7 +190,7 @@ export function crearExtras(v) {
   }
 
   function abajo(e) {
-    if (!textoActivo || !v.doc) return false;
+    if (!textoActivo() || !v.doc) return false;
     const c = v.aHoja(e.offsetX, e.offsetY);
     if (!c) { quitarSeleccion(); return false; }
     arrastre = { pag: c.pag, a: c.pt, b: c.pt };
@@ -333,6 +327,7 @@ export function crearExtras(v) {
   function leyenda() {
     const l = $("leyenda");
     l.hidden = !v.comparando;
+    $("comparar").setAttribute("aria-pressed", String(!!v.comparando));
     if (v.comparando) {
       $("leyendaA").textContent = v.nombre;
       $("leyendaB").textContent = v.comparando;
@@ -342,19 +337,21 @@ export function crearExtras(v) {
 
   // ---------- Menú «Más» ----------
   $("masOpciones").onclick = () => v.menu($("masOpciones"), "Más", () => [
-    [lateral.hidden ? "Hojas, índice y capas" : "Ocultar hojas, índice y capas", false, () => verLateral(), true],
-    [textoActivo ? "Dejar de seleccionar texto" : "Seleccionar texto", false, () => modoTexto(), true],
-    ["Girar la vista a la derecha", false, () => girar(90), true],
-    ["Girar la vista a la izquierda", false, () => girar(-90), true],
-    ["Imprimir la hoja (Ctrl+P)", false, imprimir, true],
-    ["Guardar la hoja como imagen", false, guardarHoja, true],
-    ["Guardar lo que se ve como imagen", false, guardarVista, true],
-    v.comparando ? ["Dejar de comparar", false, dejarDeComparar, true] : ["Comparar con otra revisión…", false, () => $("archivoComparar").click(), true],
+    [lateral.hidden ? "Hojas, índice y capas" : "Ocultar hojas, índice y capas", false, () => verLateral(), true, "lateral"],
+    ["Girar la vista a la derecha", false, () => girar(90), true, "girarDer"],
+    ["Girar la vista a la izquierda", false, () => girar(-90), true, "girarIzq"],
+    ["Imprimir la hoja (Ctrl+P)", false, imprimir, true, "imprimir"],
+    ["Guardar la hoja como imagen", false, guardarHoja, true, "imagen"],
+    ["Guardar lo que se ve como imagen", false, guardarVista, true, "vista"],
+    v.comparando ? ["Dejar de comparar", false, dejarDeComparar, true, "comparar"] : ["Comparar con otra revisión…", false, () => $("archivoComparar").click(), true, "comparar"],
   ]);
+  $("girar").onclick = () => girar(90);
+  $("imprimir").onclick = imprimir;
+  $("guardarImagen").onclick = guardarHoja;
+  $("comparar").onclick = () => (v.comparando ? dejarDeComparar() : $("archivoComparar").click());
   $("verLateral").onclick = () => verLateral();
   $("cerrarLateral").onclick = () => verLateral(false);
   for (const b of lateral.querySelectorAll("[data-pestana]")) b.onclick = () => elegirPestana(b.dataset.pestana);
-  $("selTexto").onclick = () => modoTexto();
   $("copiar").onclick = () => { copiar(); };
   $("dejarComparar").onclick = dejarDeComparar;
   $("archivoComparar").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; comparar(f); };
@@ -364,6 +361,7 @@ export function crearExtras(v) {
     if (!v.doc) return;
     if (docDe !== v.doc && !lateral.hidden) rellenar();
     if (vistaDe !== v.vista && !lateral.hidden && pestana === "hojas") rellenar();
+    if (sel && !textoActivo() && !arrastre) quitarSeleccion(); // se ha cambiado de herramienta
     if (v.doc !== enlacesDe) { sel = null; giro = 0; $("copiar").hidden = true; $("leyenda").hidden = true; } // otro PDF
     pedirEnlaces();
     marcarActual();
@@ -382,7 +380,7 @@ export function crearExtras(v) {
 
   return {
     pintar, enlaceEn, seguir, abajo, mover, arriba, copiar, imprimir, girar, comparar,
-    get textoActivo() { return textoActivo; },
+    get textoActivo() { return textoActivo(); },
     estado: () => ({ sel, giro, lateral: !lateral.hidden, pestana, enlaces: [...enlaces.entries()] }),
   };
 }

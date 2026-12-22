@@ -248,3 +248,8 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
   #lateral { position: absolute; left: 0; top: 0; bottom: 60px; z-index: 2; width: min(240px, 75%); box-shadow: 2px 0 12px rgb(0 0 0 / .2); }
   #leyenda { bottom: 70px; }
 }
+/* Botones con icono de la cabecera y del menú «⋯» */
+#barra .extras svg, #verLateral svg { width: 20px; height: 20px; }
+#menu button.conIcono { display: flex; align-items: center; gap: 10px; padding-left: 8px; }
+#menu button.conIcono svg { flex: none; width: 18px; height: 18px; color: var(--suave); }
+@media (max-width: 1180px) { #barra .extras { display: none; } }
