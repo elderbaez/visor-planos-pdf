@@ -18,7 +18,7 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Guardar PDF** añade las anotaciones al final del archivo como anotaciones estándar; el original no se modifica.
   Mientras tanto se guardan solas en el navegador.
 
-Funciona en Chrome, Edge y Safari (iPadOS e iOS 15.4 o posterior). En el teléfono usa una sola copia del motor y
+Funciona en Chrome, Edge y Safari (iPadOS e iOS 15.4 o posterior). En el teléfono usa una sola copia del motor (también para medir y anotar) y
 las fotos enormes (ortofotos) se decodifican ya reducidas, para no agotar la memoria.
 
 Usa el motor de [Cota PDF](https://github.com/robexe7/cotapdf) (© Robexe, licencia MIT, ver `LICENSE-CotaPDF.txt`),

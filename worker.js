@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js?v=5";
+import { Motor } from "./motor.js?v=6";
 
 const TROZO = 16 << 20;
 let motor = null;
@@ -16,9 +16,9 @@ function leerFuente(nombre) {
   return r.status === 200 ? new Uint8Array(r.response) : null;
 }
 
-async function abrir({ modulo, archivo, clave, maxMB, maxMpx }) {
-  ultimo = { modulo, archivo, clave, maxMB, maxMpx };
-  motor = await Motor.crear(modulo, leerFuente, maxMB, maxMpx);
+async function abrir({ modulo, archivo, clave, maxMB, maxMpx, textoJunto }) {
+  ultimo = { modulo, archivo, clave, maxMB, maxMpx, textoJunto };
+  motor = await Motor.crear(modulo, leerFuente, maxMB, maxMpx, textoJunto);
   const lector = new FileReaderSync();
   return motor.abrir(archivo.size, (destino) => {
     for (let i = 0; i < archivo.size; i += TROZO) {
@@ -83,5 +83,6 @@ self.onmessage = async ({ data }) => {
       try { await abrir(ultimo); } catch { /* el siguiente trabajo avisará */ }
     }
   }
+  if (motor) r.mem = motor.memoria();
   self.postMessage({ id: data.id, ...r }, r.bitmap ? [r.bitmap] : []);
 };

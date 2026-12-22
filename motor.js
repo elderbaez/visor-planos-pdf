@@ -4,8 +4,9 @@ export class Motor {
   /** @param modulo WebAssembly.Module
    *  @param leerFuente (nombre) => Uint8Array | null, síncrona
    *  @param maxMB memoria para páginas ya interpretadas
-   *  @param maxMpx millones de píxeles, como mucho, por imagen */
-  static async crear(modulo, leerFuente, maxMB = 384, maxMpx = 40) {
+   *  @param maxMpx millones de píxeles, como mucho, por imagen
+   *  @param textoJunto sacar el texto al preparar cada hoja (menos memoria, algo más lento) */
+  static async crear(modulo, leerFuente, maxMB = 384, maxMpx = 40, textoJunto = false) {
     const m = new Motor();
     m.ultimoAviso = "";
     let fuente = null;
@@ -20,6 +21,7 @@ export class Motor {
     m.x = inst.exports;
     m.x.iniciar(maxMB);
     m.x.limite_imagenes(maxMpx);
+    m.x.texto_junto(textoJunto ? 1 : 0);
     m.finas = false;
     return m;
   }

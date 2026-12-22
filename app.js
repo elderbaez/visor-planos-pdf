@@ -1,5 +1,5 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=5";
+import { crearHerramientas } from "./herramientas.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -21,7 +21,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=5";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=6";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -63,7 +63,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=5", { type: "module" });
+  const w = new Worker("worker.js?v=6", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -89,13 +89,25 @@ function crearWorker() {
  *  así ni el imán ni la lupa esperan a los que pintan la hoja. */
 async function geo(m) {
   if (!peticionAbrir) return {};
+  // En el teléfono no hay memoria para otra copia del motor con un plano denso:
+  // las herramientas usan la misma que pinta (el imán espera algo más, nada más).
+  if (MOVIL) {
+    const e = equipo[0];
+    if (!e?.listo) return {};
+    const s = await e.pedir(m);
+    if (s.mem) e.mem = s.mem;
+    return s;
+  }
   if (!geometra) {
     const e = crearWorker();
     geometra = { w: e.w, pedir: e.pedir, abierto: e.pedir({ ...peticionAbrir }) };
   }
   const g = geometra, r = await g.abierto;
   if (g !== geometra) return {};
-  return r.estado === 0 ? g.pedir(m) : { error: r.error };
+  if (r.estado !== 0) return { error: r.error };
+  const s = await g.pedir(m);
+  if (s.mem) g.mem = s.mem;
+  return s;
 }
 
 function cerrar() {
@@ -126,7 +138,7 @@ async function abrirArchivo(archivo, clave = "") {
   const jefe = crearWorker();
   equipo = [jefe];
   // maxMpx: una foto aérea de 80 Mpx se queda en unos 20 (lo que da su reducción a la mitad).
-  const peticion = { tipo: "abrir", modulo: mod, archivo, clave, maxMB: MOVIL ? 64 : TABLETA ? 96 : 384, maxMpx: MOVIL ? 12 : TABLETA ? 24 : 40 };
+  const peticion = { tipo: "abrir", modulo: mod, archivo, clave, maxMB: MOVIL ? 64 : TABLETA ? 96 : 384, maxMpx: MOVIL ? 12 : TABLETA ? 24 : 40, textoJunto: MOVIL };
   const r = await jefe.pedir({ ...peticion });
   if (s !== sesion) return;
   if (r.estado === 1) {
@@ -487,7 +499,7 @@ function barraDeEstado() {
     const filas = [
       ["Abrir", ms(medidas.abrir)], ["Primera imagen", ms(medidas.primera)], ["Pantalla nítida", ms(medidas.nitido)],
       ["Leer la página", ms(medidas.leer)], ["Último zoom", ms(medidas.zoom)], ["Workers", equipo.filter((e) => e.listo).length],
-      ["Memoria del motor", equipo.some((e) => e.mem) ? Math.round(equipo.reduce((a, e) => a + (e.mem ?? 0), 0) / 2 ** 20).toLocaleString("es") + " MB" : "–"],
+      ["Memoria del motor", equipo.some((e) => e.mem) ? Math.round((equipo.reduce((a, e) => a + (e.mem ?? 0), 0) + (geometra?.mem ?? 0)) / 2 ** 20).toLocaleString("es") + " MB" : "–"],
     ];
     $("tiempos").replaceChildren(...filas.flatMap(([k, v]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
