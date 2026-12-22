@@ -1,5 +1,5 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=4";
+import { crearHerramientas } from "./herramientas.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -10,8 +10,10 @@ const HUECO = 12;            // separación entre páginas, en puntos
 // En tabletas y móviles el navegador cierra la pestaña si se pasa de memoria.
 // (Un iPad se presenta como un Mac: se distingue porque tiene pantalla táctil.)
 const TABLETA = /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
-const MAX_MOSAICOS = TABLETA ? 110 : 360; // 1 MB cada uno
-const MAX_PREVIAS = TABLETA ? 30 : 120;
+// Un teléfono tiene bastante menos memoria por página que una tableta.
+const MOVIL = TABLETA && Math.min(screen.width, screen.height) < 600;
+const MAX_MOSAICOS = MOVIL ? 64 : TABLETA ? 110 : 360; // 1 MB cada uno
+const MAX_PREVIAS = MOVIL ? 16 : TABLETA ? 30 : 120;
 const ZOOM_MIN = 0.02, ZOOM_MAX = 80;
 const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 
@@ -19,7 +21,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=4";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=5";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -57,11 +59,11 @@ function cuantosWorkers(bytes) {
   const nucleos = Math.max(1, (navigator.hardwareConcurrency || 4) - 1);
   // Cada worker guarda su copia del PDF: con ficheros enormes se usan menos.
   const porMemoria = Math.max(1, Math.floor((1.5 * 2 ** 30) / (bytes + 60e6)));
-  return Math.min(TABLETA ? 2 : 8, nucleos, porMemoria);
+  return Math.min(MOVIL ? 1 : TABLETA ? 2 : 8, nucleos, porMemoria);
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=4", { type: "module" });
+  const w = new Worker("worker.js?v=5", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -123,7 +125,8 @@ async function abrirArchivo(archivo, clave = "") {
   if (s !== sesion) return;
   const jefe = crearWorker();
   equipo = [jefe];
-  const peticion = { tipo: "abrir", modulo: mod, archivo, clave, maxMB: TABLETA ? 96 : 384 };
+  // maxMpx: una foto aérea de 80 Mpx se queda en unos 20 (lo que da su reducción a la mitad).
+  const peticion = { tipo: "abrir", modulo: mod, archivo, clave, maxMB: MOVIL ? 64 : TABLETA ? 96 : 384, maxMpx: MOVIL ? 12 : TABLETA ? 24 : 40 };
   const r = await jefe.pedir({ ...peticion });
   if (s !== sesion) return;
   if (r.estado === 1) {
@@ -454,6 +457,7 @@ async function lanzar(e, t) {
   if (r.bitmap) {
     if (!e.paginas.includes(pagina)) e.paginas = [pagina, ...e.paginas].slice(0, 12);
     if (r.msLeer > 0.5) medidas.leer = r.msLeer;
+    if (r.mem) e.mem = r.mem;
     medidas.primera ??= performance.now() - medidas.inicio;
     if (t.previa) { previas.get(pagina)?.bmp.close(); previas.set(pagina, { bmp: r.bitmap, finas }); podar(previas, MAX_PREVIAS); }
     else { mosaicos.set(t.clave, { bmp: r.bitmap, pagina, z: zoom, x, y, finas }); podar(mosaicos, MAX_MOSAICOS); }
@@ -483,6 +487,7 @@ function barraDeEstado() {
     const filas = [
       ["Abrir", ms(medidas.abrir)], ["Primera imagen", ms(medidas.primera)], ["Pantalla nítida", ms(medidas.nitido)],
       ["Leer la página", ms(medidas.leer)], ["Último zoom", ms(medidas.zoom)], ["Workers", equipo.filter((e) => e.listo).length],
+      ["Memoria del motor", equipo.some((e) => e.mem) ? Math.round(equipo.reduce((a, e) => a + (e.mem ?? 0), 0) / 2 ** 20).toLocaleString("es") + " MB" : "–"],
     ];
     $("tiempos").replaceChildren(...filas.flatMap(([k, v]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");

@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js?v=4";
+import { Motor } from "./motor.js?v=5";
 
 const TROZO = 16 << 20;
 let motor = null;
@@ -16,9 +16,9 @@ function leerFuente(nombre) {
   return r.status === 200 ? new Uint8Array(r.response) : null;
 }
 
-async function abrir({ modulo, archivo, clave, maxMB }) {
-  ultimo = { modulo, archivo, clave, maxMB };
-  motor = await Motor.crear(modulo, leerFuente, maxMB);
+async function abrir({ modulo, archivo, clave, maxMB, maxMpx }) {
+  ultimo = { modulo, archivo, clave, maxMB, maxMpx };
+  motor = await Motor.crear(modulo, leerFuente, maxMB, maxMpx);
   const lector = new FileReaderSync();
   return motor.abrir(archivo.size, (destino) => {
     for (let i = 0; i < archivo.size; i += TROZO) {
@@ -59,7 +59,7 @@ async function atender(m) {
       if (!px) return { fallo: true };
       const img = new ImageData(new Uint8ClampedArray(px), m.w, m.h);
       const t2 = performance.now();
-      return { bitmap: await createImageBitmap(img), msLeer: t1 - t0, msPintar: t2 - t1 };
+      return { bitmap: await createImageBitmap(img), msLeer: t1 - t0, msPintar: t2 - t1, mem: motor.memoria() };
     }
     // Lo que piden las herramientas de medir y dibujar.
     case "calentar": return { iman: motor.iman(m.pagina, -1e6, -1e6, 1) };

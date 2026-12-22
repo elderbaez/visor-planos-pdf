@@ -3,8 +3,9 @@
 export class Motor {
   /** @param modulo WebAssembly.Module
    *  @param leerFuente (nombre) => Uint8Array | null, síncrona
-   *  @param maxMB memoria para páginas ya interpretadas */
-  static async crear(modulo, leerFuente, maxMB = 384) {
+   *  @param maxMB memoria para páginas ya interpretadas
+   *  @param maxMpx millones de píxeles, como mucho, por imagen */
+  static async crear(modulo, leerFuente, maxMB = 384, maxMpx = 40) {
     const m = new Motor();
     m.ultimoAviso = "";
     let fuente = null;
@@ -18,11 +19,14 @@ export class Motor {
     });
     m.x = inst.exports;
     m.x.iniciar(maxMB);
+    m.x.limite_imagenes(maxMpx);
     m.finas = false;
     return m;
   }
 
   // Los punteros llegan con signo: por encima de 2 GB hay que pasarlos a positivo.
+  /** Memoria que ocupa esta copia del motor, en bytes (no baja nunca: WebAssembly no la devuelve). */
+  memoria() { return this.x.memory.buffer.byteLength; }
   mem(p, n) { return new Uint8Array(this.x.memory.buffer, p >>> 0, n >>> 0); }
 
   reservar(n) {
