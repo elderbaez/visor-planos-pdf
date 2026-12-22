@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=16";
-import { crearBuscador } from "./buscar.js?v=16";
-import { crearExtras } from "./extras.js?v=16";
+import { crearHerramientas } from "./herramientas.js?v=17";
+import { crearBuscador } from "./buscar.js?v=17";
+import { crearExtras } from "./extras.js?v=17";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=16";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=17";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=16", { type: "module" });
+  const w = new Worker("worker.js?v=17", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -685,13 +685,20 @@ addEventListener("drop", (e) => {
 
 // La rueda desplaza (Ctrl+rueda amplía), o amplía como en CAD si se elige así
 // en el menú del zoom (entonces se desplaza arrastrando con el botón central).
+// En el iPad la barra de la rueda solo tiene sentido si hay trackpad o ratón.
+let hayRaton = false;
+addEventListener("pointermove", (e) => {
+  if (hayRaton || e.pointerType !== "mouse" || !TABLETA) return;
+  hayRaton = true;
+  $("rueda").hidden = false;
+}, { passive: true });
 let ruedaAmplia = (() => { try { return localStorage.getItem("visor-rueda") === "ampliar"; } catch { return false; } })();
 function ponerRueda(si, callado = false) {
   ruedaAmplia = si;
   try { localStorage.setItem("visor-rueda", si ? "ampliar" : "desplazar"); } catch { /* navegación privada */ }
   // Botón de la barra de abajo (no tiene sentido sin ratón: se oculta en tabletas).
   const b = $("rueda");
-  b.hidden = TABLETA;
+  b.hidden = TABLETA && !hayRaton;
   b.setAttribute("aria-pressed", String(si));
   b.title = si ? "La rueda del ratón amplía, como en CAD (pulsa para que desplace). Arrastra con el botón central para moverte." : "La rueda del ratón desplaza; Ctrl+rueda amplía (pulsa para que amplíe, como en CAD)";
   if (!callado) avisar(si ? "La rueda amplía; arrastra con el botón central para desplazarte." : "La rueda desplaza; Ctrl+rueda amplía.", 3000);
@@ -768,7 +775,7 @@ lienzo.addEventListener("contextmenu", (e) => { e.preventDefault(); if (doc && e
 const tocando = new Set();
 addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") tocando.add(e.pointerId); }, true);
 for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => tocando.delete(e.pointerId), true);
-let gesto = null;
+let gesto = null, diag = () => {};
 // Con ?diagnostico en la dirección se ven en pantalla los eventos que llegan al pellizcar.
 if (/[?&]diagnostico\b/.test(location.search)) {
   const caja = document.createElement("pre"), n = {};
@@ -782,7 +789,31 @@ if (/[?&]diagnostico\b/.test(location.search)) {
   for (const t of ["pointerdown", "pointermove"]) addEventListener(t, (e) => contar(`${t} ${e.pointerType}`), { capture: true, passive: true });
   for (const t of ["touchstart", "touchmove"]) addEventListener(t, (e) => contar(t, `${e.touches.length} dedos escala ${e.scale ?? "-"}`), { capture: true, passive: true });
   vv?.addEventListener("resize", pintar);
+  diag = contar;
   pintar();
+}
+// El pellizco del trackpad del iPad no avisa a la página (ni gestos ni rueda): Safari
+// amplía la página entera. Cuando termina, se pasa esa ampliación al plano y se
+// devuelve la página a su tamaño reescribiendo la etiqueta viewport.
+if (window.visualViewport && TABLETA) {
+  const vv = visualViewport, meta = document.querySelector('meta[name="viewport"]'), base = meta.content;
+  let espera = 0;
+  const devolver = () => {
+    const s = vv.scale;
+    if (!(s > 1.02) || !doc) return;
+    const r = lienzo.getBoundingClientRect();
+    const cx = cota(vv.offsetLeft + vv.width / 2 - r.left, 0, r.width), cy = cota(vv.offsetTop + vv.height / 2 - r.top, 0, r.height);
+    meta.content = base.replace(/,\s*maximum-scale=1/, "").replace(/,\s*user-scalable=no/, "");
+    requestAnimationFrame(() => {
+      meta.content = base;
+      setTimeout(() => {
+        const vuelta = vv.scale < 1.02;
+        diag("zoom de Safari", `${s.toFixed(2)} → ${vv.scale.toFixed(2)} ${vuelta ? "devuelto" : "NO devuelto"}`);
+        if (vuelta) zoomEn(cam.z * s, cx, cy);
+      }, 250);
+    });
+  };
+  vv.addEventListener("resize", () => { clearTimeout(espera); espera = setTimeout(devolver, 250); });
 }
 for (const t of ["gesturestart", "gesturechange", "gestureend"]) {
   document.addEventListener(t, (e) => {
@@ -834,7 +865,7 @@ $("zoom").onclick = () => herr.menu($("zoom"), "Zoom", () => [
   ["Tamaño real (100 %)", false, () => zoomEn(CIEN), true],
   ["Ajustar al ancho", false, () => ponerModo("ancho"), true],
   ["Página entera", false, () => ponerModo("entera"), true],
-  ...(TABLETA ? [] : [
+  ...(TABLETA && !hayRaton ? [] : [
     ["Rueda del ratón: desplazar", !ruedaAmplia, () => ponerRueda(false)],
     ["Rueda del ratón: ampliar (como en CAD)", ruedaAmplia, () => ponerRueda(true)],
   ]),
