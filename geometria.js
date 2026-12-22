@@ -128,10 +128,45 @@ function guias(g) {
   return dy > 0 ? [[[zx0, zy1], [cx0, cy0]], [[zx1, zy1], [cx1, cy0]]] : [[[zx0, zy0], [cx0, cy1]], [[zx1, zy0], [cx1, cy1]]];
 }
 
+// Anchos de Helvetica en milésimas de cuerpo (los mismos con los que el motor escribe el PDF).
+const HELV = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, ...Array(10).fill(556), 278, 278, 584, 584, 584, 556,
+  1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611,
+  278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+
+/** Ancho de un texto en Helvetica de cuerpo `tam`. */
+export function ancho(s, tam) {
+  let w = 0;
+  for (const ch of String(s).normalize("NFD")) {
+    const c = ch.charCodeAt(0);
+    if (c >= 0x300 && c < 0x370) continue; // tildes: no ocupan
+    w += c >= 32 && c < 127 ? HELV[c - 32] : c === 0xb2 || c === 0xb3 ? 333 : c === 0xba || c === 0xaa ? 365 : 556;
+  }
+  return (w * tam) / 1000;
+}
+
+/** Medidas de la tabla de totales. `a.pts[0]` es su esquina de arriba a la
+ *  izquierda tal como se ve la hoja; `Q(x, y)` pasa de la tabla (x a la
+ *  derecha, y hacia abajo, en puntos) a la hoja. */
+export function tablaDe(a, { filas = [], sub = "" } = {}, giro = 0) {
+  const t = a.tam, h = t * 1.75, pad = t * 0.7, mu = t * 1.7, h1 = h * 1.45;
+  const titulo = a.titulo || "Resumen de mediciones";
+  const c1 = Math.max(ancho("Concepto", t), ...filas.map((f) => ancho(f.nombre, t)), filas.length ? 0 : ancho("Todavía no hay mediciones", t));
+  const c2 = Math.max(ancho("Nº", t), ...filas.map((f) => ancho(String(f.n), t)));
+  const c3 = Math.max(ancho("Cantidad", t), ...filas.map((f) => ancho(f.x, t)));
+  let x2 = pad + mu + c1 + pad * 2 + c2, x3 = x2 + pad * 2 + c3;
+  const W = Math.max(x3 + pad, ancho(titulo, t * 1.2) + ancho(sub, t * 0.85) + pad * 3);
+  x2 += W - x3 - pad; // si el título es más ancho, las cifras siguen pegadas a la derecha
+  x3 = W - pad;
+  const H = h1 + h + Math.max(1, filas.length) * h + pad * 0.5;
+  const o = a.pts[0], co = Math.cos(giro), si = Math.sin(giro);
+  const Q = (x, y) => [o[0] + co * x + si * y, o[1] + si * x - co * y];
+  return { t, h, h1, pad, mu, x2, x3, W, H, titulo, Q, esquinas: [Q(0, 0), Q(W, 0), Q(W, H), Q(0, H)] };
+}
+
 /** Trazados y textos de una anotación. `giro` = giro de la hoja en radianes;
  *  `w`, `tam` = grosor y letra efectivos; `min` = tramo más corto con rótulo;
  *  `num` = número de orden de un conteo. */
-export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 1 }) {
+export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 1, tabla }) {
   const r = [], p = a.pts, c = a.color, e = a.escala ?? PAPEL;
   const P = (d, o = {}) => r.push({ t: "P", trazo: c, w, dash: null, relleno: null, alfa: 1, mult: false, d, ...o });
   const texto = (x, y, ang, s, o = {}) => r.push({ t: "T", x, y, ang, tam, color: c, al: 1, fondo: true, texto: s, ...o });
@@ -245,6 +280,38 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       // La propia hoja, ampliada ×k alrededor de la zona y llevada al recuadro.
       r.push({ t: "Z", d: borde, k: g.k, de: g.Z, a: g.C });
       P(borde);
+      break;
+    }
+    case "tabla": {
+      // Como la leyenda de Bluebeam: una fila por medida tipo, con su muestra.
+      const g = tablaDe(a, tabla, giro), { Q, pad, h, h1, W, H } = g, fino = Math.max(0.3, tam * 0.06);
+      const caja = (x0, y0, x1, y1) => camino([Q(x0, y0), Q(x1, y0), Q(x1, y1), Q(x0, y1)], true);
+      const raya = (x0, y0, x1, y1, o) => P(camino([Q(x0, y0), Q(x1, y1)]), { w: fino, ...o });
+      const escribe = (x, y, s, o) => texto(...Q(x, y), giro, s, { al: 0, fondo: false, color: "#111111", ...o });
+      P(caja(0, 0, W, H), { trazo: null, relleno: "#ffffff" });
+      P(caja(0, 0, W, h1), { trazo: null, relleno: c, alfa: 0.14 });
+      P(caja(0, 0, W, H), { w: fino * 2 });
+      escribe(pad, h1 * 0.66, g.titulo, { tam: tam * 1.2 });
+      if (tabla?.sub) escribe(W - pad, h1 * 0.66, tabla.sub, { al: 2, tam: tam * 0.85, color: "#555555" });
+      raya(0, h1, W, h1, { w: fino * 2 });
+      const y0 = h1 + h, gris = { color: "#555555" };
+      escribe(pad, h1 + h * 0.66, "Concepto", gris);
+      escribe(g.x2, h1 + h * 0.66, "Nº", { ...gris, al: 2 });
+      escribe(g.x3, h1 + h * 0.66, "Cantidad", { ...gris, al: 2 });
+      raya(0, y0, W, y0);
+      const filas = tabla?.filas ?? [];
+      if (!filas.length) escribe(pad, y0 + h * 0.66, "Todavía no hay mediciones", gris);
+      filas.forEach((f, i) => {
+        const y = y0 + i * h, m = [pad + g.mu * 0.4, y + h / 2], k = tam * 0.42;
+        if (i) raya(pad, y, W - pad, y, { trazo: "#dddddd" });
+        // Muestra: punto si se cuenta, mancha si es área, trazo si es longitud.
+        if (f.clase === "cont") P(redondo(Q(...m), k), { trazo: "#ffffff", relleno: f.color, w: fino });
+        else if (f.clase === "area") P(caja(m[0] - k * 1.3, y + h / 2 - k, m[0] + k * 1.3, y + h / 2 + k), { trazo: f.color, relleno: f.color, alfa: 0.35, w: fino * 2 });
+        else P(camino([Q(m[0] - k * 1.4, y + h / 2), Q(m[0] + k * 1.4, y + h / 2)]), { trazo: f.color, w: tam * 0.28 });
+        escribe(pad + g.mu, y + h * 0.66, f.nombre);
+        escribe(g.x2, y + h * 0.66, String(f.n), { al: 2 });
+        escribe(g.x3, y + h * 0.66, f.x, { al: 2 });
+      });
       break;
     }
     case "texto": {

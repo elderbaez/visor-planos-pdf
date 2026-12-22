@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, trazos, valor } from "./geometria.js?v=3";
+import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=4";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -11,6 +11,7 @@ const T = {
   cadena: { n: "Recorrido de varios tramos", k: "c", clase: "medir", min: 2, pista: "Marca cada vértice y termina con Intro." },
   area: { n: "Área y perímetro", k: "a", clase: "medir", min: 3, pista: "Marca el contorno y cierra en el primer punto." },
   conteo: { n: "Contar elementos", k: "n", clase: "contar", max: 1, pista: "Ponle nombre y toca cada elemento." },
+  tabla: { n: "Tabla de totales", k: "k", clase: "tabla", max: 1, sinLupa: true, pista: "Toca donde quieras la esquina de arriba a la izquierda de la tabla." },
   linea: { n: "Línea", k: "l", clase: "dibujar", max: 2, pista: "Marca los extremos o escribe la medida." },
   polilinea: { n: "Polilínea", k: "p", clase: "dibujar", min: 2, pista: "Marca cada vértice y termina con Intro." },
   rect: { n: "Rectángulo", k: "r", clase: "dibujar", max: 2, caja: true, pista: "Marca dos esquinas o escribe ancho x alto." },
@@ -23,13 +24,15 @@ const T = {
   detalle: { n: "Lupa de detalle", k: "z", clase: "detallar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona que quieres ampliar." },
   calibrar: { n: "Calibrar", clase: "medir", max: 2, pista: "Marca los extremos de una medida que conozcas." },
 };
-const ORDEN = ["mano", "", "distancia", "cadena", "area", "conteo", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "", "marcador", "resalte", "", "detalle"];
+const ORDEN = ["mano", "", "distancia", "cadena", "area", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "", "marcador", "resalte", "", "detalle"];
 const ICONOS = {
   mano: '<path d="M5 3l14 8-6 2-3 6z"/>',
   distancia: '<path d="M4 7v10M20 7v10M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/>',
   cadena: '<path d="M4 18L9 8l6 6 5-9"/><circle cx="4" cy="18" r="1.6"/><circle cx="9" cy="8" r="1.6"/><circle cx="15" cy="14" r="1.6"/><circle cx="20" cy="5" r="1.6"/>',
   area: '<path d="M4 19V8l8-4 8 6v9z"/><path d="M8 15l6-6M12 16l5-5" opacity=".7"/>',
   conteo: '<circle cx="12" cy="12" r="8.5"/><path d="M10 9.5L12.5 8v8"/>',
+  tabla: '<path d="M4 5h16v14H4zM4 9.5h16M4 14.2h16M10 9.5V19"/>',
+  estrella: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
   linea: '<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/>',
   polilinea: '<path d="M4 17l6-9 4 6 6-8"/>',
   rect: '<path d="M4 6h16v12H4z"/>',
@@ -55,10 +58,13 @@ const ICONOS = {
 };
 export const icono = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
 
-const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText", detalle: "Stamp" };
+const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText", detalle: "Stamp", tabla: "FreeText" };
 const NOMBRE = { distancia: "Distancia", cadena: "Recorrido", area: "Área", conteo: "Conteo" };
 const CON_COTAS = ["cadena", "area", "linea", "polilinea", "rect", "circulo"];
 const A_MANO = ["lapiz", "marcador"];
+// Familia de una medición: las medidas tipo y los totales se agrupan por ella.
+const familia = (t) => (t === "area" ? "area" : t === "conteo" ? "cont" : t === "distancia" || t === "cadena" ? "lin" : null);
+const estrecha = () => matchMedia("(max-width: 760px)").matches;
 
 const $ = (id) => document.getElementById(id);
 const aNumero = (s) => parseFloat(String(s).trim().replace(",", "."));
@@ -82,9 +88,11 @@ export function crearHerramientas(v) {
   let paso = leer("paso", 45), rastreo = leer("rastreo", true), lupa = leer("lupa", matchMedia("(pointer: coarse)").matches);
   let mayus = false, alt = false, boli = false, rastro = [], adquiriendo = null;
   let detectando = new Map();
-  const color = { medir: "#0b5cd5", contar: "#d3222a", dibujar: "#d3222a", resaltar: "#ffe600", detallar: "#f4c84a" };
+  const color = { medir: "#0b5cd5", contar: "#d3222a", dibujar: "#d3222a", resaltar: "#ffe600", detallar: "#f4c84a", tabla: "#0b5cd5" };
   let grosor = 1, grosorDetalle = 2, tam = 9, anchoMarca = 12, cotas = true, grupo = "", grupoConteo = "Elemento";
-  let aumento = 3, forma = "rect", conGuias = true;
+  let aumento = 3, forma = "rect", conGuias = true, tamTabla = null, alcance = "hoja";
+  // Medidas tipo (como el Tool Chest de Bluebeam): sirven para todos los PDF.
+  let catalogo = leer("catalogo", []);
 
   // ---------- Documento, historial y autoguardado ----------
 
@@ -217,6 +225,8 @@ export function crearHerramientas(v) {
     curso = gesto = cursor = null;
     rastro = [];
     if (h !== "mano") sel = null;
+    const m = tipoDe(grupo, null);
+    if (familia(h) && m && familia(m.herr) !== familia(h)) { grupo = ""; color.medir = "#0b5cd5"; }
     if (T[h].clase && v.doc) {
       const p = v.pagina();
       v.geo({ tipo: "calentar", pagina: p });
@@ -229,6 +239,7 @@ export function crearHerramientas(v) {
     const k = T[herr].clase, a = { id: 0, tipo: herr, pag: p, pts, color: color[k], grosor, tam };
     if (herr === "marcador") a.grosor = anchoMarca;
     if (herr === "detalle") Object.assign(a, { grosor: grosorDetalle, aumento, forma, guias: conGuias });
+    if (herr === "tabla") Object.assign(a, { tam: tamTabla ?? tamDeTabla(p), alcance, grosor: 1 });
     if (k === "medir" || k === "dibujar") a.escala = escalaDe(p);
     if (k === "medir") a.grupo = grupo;
     if (herr === "conteo") a.grupo = grupoConteo;
@@ -249,9 +260,9 @@ export function crearHerramientas(v) {
     if (a.pts.length > 1 && recorrido(a.pts) * v.cam.z < 3) return refrescar(); // toque sin querer
     if (a.tipo === "calibrar") { elegir("mano"); return abrirEscala(a); }
     if (a.tipo === "texto") return escribir(a);
-    if (a.tipo === "detalle") {
-      // Como en el generador de reportes: queda elegida para colocar el recuadro.
-      const b = { ...colocar(a), id: id++ };
+    if (a.tipo === "detalle" || a.tipo === "tabla") {
+      // Queda elegida para colocarla (como la lupa del generador de reportes).
+      const b = { ...(a.tipo === "detalle" ? colocar(a) : a), id: id++ };
       herr = "mano";
       sel = b.id;
       return poner([...lista, b]);
@@ -289,8 +300,8 @@ export function crearHerramientas(v) {
   // Como en un programa de CAD: el imán (referencia a objetos) busca puntos del
   // dibujo; orto y polar fijan la dirección desde el último punto, y el rastreo
   // alinea con puntos del dibujo por los que se ha pasado.
-  const SIN_DIRECCION = ["rect", "resalte", "detalle", "conteo", "texto"];
-  const precisa = () => !T[herr].libre && !["resaltar", "contar", "detallar"].includes(T[herr].clase) && herr !== "texto";
+  const SIN_DIRECCION = ["rect", "resalte", "detalle", "conteo", "texto", "tabla"];
+  const precisa = () => !T[herr].libre && !["resaltar", "contar", "detallar", "tabla"].includes(T[herr].clase) && herr !== "texto";
   const angulo = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 
   /** Punto de la hoja bajo (x, y), pegado al dibujo si procede. `espera`: ms que
@@ -302,7 +313,7 @@ export function crearHerramientas(v) {
     const { pt } = crudo?.pag === pag ? crudo : v.aHoja(x, y, pag);
     const plano = { pag, pt, tipo: null, x, y };
     const movida = gesto?.id && lista.find((a) => a.id === gesto.id);
-    if (movida ? movida.tipo === "detalle" || gesto.vertice == null : !precisa()) return plano;
+    if (movida ? ["detalle", "tabla"].includes(movida.tipo) || gesto.vertice == null : !precisa()) return plano;
     const r = (tactil ? 22 : 12) / v.cam.z, tol = r * 0.6;
     const base = SIN_DIRECCION.includes(herr) ? null : curso?.pts[curso.pts.length - 1];
     const fijo = !!base && orto !== mayus; // orto (o Mayús) manda sobre polar
@@ -511,6 +522,7 @@ export function crearHerramientas(v) {
     if (a.tipo === "conteo") return dist(p[0], q) < tm * 0.75 + r / 2;
     if (a.tipo === "circulo") return Math.abs(dist(p[0], q) - dist(p[0], p[1])) < r || dist(p[0], q) < r;
     if (a.tipo === "resalte") return dentro(esquinas(p), q);
+    if (a.tipo === "tabla") return dentro(tablaDe(a, datosTabla(a), v.giro(a.pag)).esquinas, q);
     if (a.tipo === "detalle") {
       const g = lupaDe(a), en = ([x0, y0, x1, y1]) => q[0] > x0 - r && q[0] < x1 + r && q[1] > y0 - r && q[1] < y1 + r;
       return en(g.zona) || en(g.caja);
@@ -533,6 +545,7 @@ export function crearHerramientas(v) {
   /** De lejos, líneas y letra se agrandan lo justo para que se sigan viendo. */
   function efectivos(a) {
     const z = v.cam.z;
+    if (a.tipo === "tabla") return { w: a.grosor, tam: a.tam, min: 0 }; // es parte del plano: se ve a su tamaño
     return { w: Math.max(a.grosor, (a.tipo === "marcador" ? 4 : 1.5) / z), tam: Math.max(a.tam, (a.tipo === "conteo" ? 13 : 12) / z), min: 34 / z };
   }
 
@@ -569,7 +582,7 @@ export function crearHerramientas(v) {
 
   function pintarUna(ctx, a, num) {
     const g = v.giro(a.pag), z = v.cam.z * v.dpr, S = (x, y) => v.aPantalla(a.pag, [x, y]);
-    for (const t of trazos(a, { giro: g, num, ...efectivos(a) })) {
+    for (const t of trazos(a, { giro: g, num, ...efectivos(a), tabla: a.tipo === "tabla" ? datosTabla(a) : undefined })) {
       ctx.save();
       if (t.t === "Z") {
         const caja = trazar(ctx, t.d, S), [zx, zy] = S(...t.de), [cx, cy] = S(...t.a), d = v.dpr;
@@ -860,9 +873,11 @@ export function crearHerramientas(v) {
   function enLote() {
     const L = [], n = numeros(), N = (x) => +x.toFixed(3);
     for (const a of lista) {
-      const e = a.escala ?? PAPEL, pts = a.tipo === "resalte" ? esquinas(a.pts) : a.pts;
-      L.push(["A", a.pag, SUBTIPO[a.tipo], rgb(a.color), limpio(a.texto), limpio(a.grupo), NOMBRE[a.tipo] ? a.tipo : "-", e.porPt, e.unidad, e.nombre, n.get(a.id) ?? 0, pts.flat().map(N).join(",")]);
-      for (const t of trazos(a, { giro: v.giro(a.pag), num: n.get(a.id) })) {
+      const e = a.escala ?? PAPEL, g = v.giro(a.pag), tb = a.tipo === "tabla" ? datosTabla(a) : undefined;
+      const pts = a.tipo === "resalte" ? esquinas(a.pts) : tb ? tablaDe(a, tb, g).esquinas : a.pts;
+      const texto = tb ? tb.filas.map((f) => `${f.nombre}: ${f.x}`).join(" · ") : a.texto;
+      L.push(["A", a.pag, SUBTIPO[a.tipo], rgb(a.color), limpio(texto), limpio(a.grupo), NOMBRE[a.tipo] ? a.tipo : "-", e.porPt, e.unidad, e.nombre, n.get(a.id) ?? 0, pts.flat().map(N).join(",")]);
+      for (const t of trazos(a, { giro: g, num: n.get(a.id), tabla: tb })) {
         if (t.t === "P") L.push(["P", t.trazo ? rgb(t.trazo) : "-", N(t.w), t.dash ? t.dash.map(N).join(",") : "-", t.relleno ? rgb(t.relleno) : "-", t.alfa, t.mult ? 1 : 0, t.d.map(([o, ...q]) => [o, ...q.map(N)].join(" ")).join(" ")]);
         else if (t.t === "Z") L.push(["Z", [t.k, t.a[0] - t.k * t.de[0], t.a[1] - t.k * t.de[1]].map(N).join(","), t.d.map(([o, ...q]) => [o, ...q.map(N)].join(" ")).join(" ")]);
         else L.push(["T", N(t.x), N(t.y), t.ang.toFixed(6), N(t.tam), rgb(t.color), t.al, t.fondo ? 1 : 0, limpio(t.texto)]);
@@ -897,16 +912,129 @@ export function crearHerramientas(v) {
 
   const mediciones = () => lista.filter((a) => NOMBRE[a.tipo]).sort((a, b) => a.pag - b.pag);
 
-  function totales() {
+  /** Suma por grupo (medida tipo); `pag` limita a una hoja. */
+  function totales(pag = null) {
     const m = new Map();
     for (const a of mediciones()) {
-      const { v: x, u } = valor(a), k = `${a.tipo === "cadena" ? "distancia" : a.tipo}|${a.grupo}|${u}`;
-      const t = m.get(k) ?? { grupo: a.grupo || (a.tipo === "area" ? "Áreas" : "Longitudes"), u, x: 0, n: 0, color: a.color };
+      if (pag != null && a.pag !== pag) continue;
+      const { v: x, u } = valor(a), clase = familia(a.tipo), k = `${clase}|${a.grupo}|${u}`;
+      const t = m.get(k) ?? { grupo: a.grupo || (a.tipo === "area" ? "Áreas" : "Longitudes"), nombre: a.grupo ?? "", clase, u, x: 0, n: 0, color: a.color };
       t.x += x;
       t.n++;
       m.set(k, t);
     }
-    return [...m.values()];
+    const orden = (t) => { const i = catalogo.findIndex((c) => c.nombre === t.nombre && familia(c.herr) === t.clase); return i < 0 ? 1e9 : i; };
+    return [...m.values()].sort((a, b) => orden(a) - orden(b));
+  }
+
+  // ---------- Tabla de totales en la hoja ----------
+
+  /** Filas de una tabla de totales: se recalculan cada vez, así siempre está al día. */
+  function datosTabla(a) {
+    const todas = a.alcance === "todas";
+    return {
+      filas: totales(todas ? null : a.pag).map((t) => ({ nombre: t.grupo, n: t.n, x: `${cifra(t.x, t.u)} ${t.u}`, color: t.color, clase: t.clase })),
+      sub: todas ? (v.doc && v.doc.n > 1 ? "Todas las hojas" : "") : `Hoja ${a.pag + 1}`,
+    };
+  }
+  /** Letra de la tabla según el tamaño de la hoja: legible al imprimirla. */
+  function tamDeTabla(p) {
+    const [w, h] = v.tam(p), q = Math.max(w, h) / 110;
+    return [6, 9, 12, 18, 28, 48].reduce((m, x) => (Math.abs(x - q) < Math.abs(m - q) ? x : m), 9);
+  }
+
+  // ---------- Medidas tipo ----------
+
+  const tipoDe = (nombre, h) => (nombre ? catalogo.find((c) => c.nombre === nombre && (!h || familia(c.herr) === familia(h))) : null);
+  const guardarCatalogo = () => anotar("catalogo", catalogo);
+
+  /** Deja lista la herramienta de la medida tipo, con su nombre, color y grosor. */
+  function usarTipo(m) {
+    elegir(m.herr);
+    if (m.herr === "conteo") grupoConteo = m.nombre; else grupo = m.nombre;
+    color[T[m.herr].clase] = m.color;
+    if (m.herr !== "conteo") grosor = m.grosor ?? grosor;
+    if (estrecha()) $("panel").hidden = true; // en el móvil el panel tapa la hoja
+    v.avisar(`${m.nombre}: ${T[m.herr].pista}`, 3000);
+    refrescar();
+  }
+
+  function editarTipo(m = {}) {
+    const d = $("dlgTipo"), viejo = catalogo.find((c) => c.id === m.id);
+    let h = m.herr ?? "cadena", c = m.color ?? COLORES[catalogo.length % 6];
+    const pintar = () => {
+      for (const b of $("herrTipo").children) b.setAttribute("aria-pressed", String(b.dataset.h === h));
+      for (const b of $("coloresTipo").children) b.setAttribute("aria-pressed", String(b.dataset.c === c));
+      $("campoGrosorTipo").hidden = h === "conteo";
+    };
+    for (const b of $("herrTipo").children) b.onclick = () => { h = b.dataset.h; pintar(); };
+    for (const b of $("coloresTipo").children) b.onclick = () => { c = b.dataset.c; pintar(); };
+    $("tituloTipo").textContent = viejo ? "Editar medida tipo" : "Nueva medida tipo";
+    $("nombreTipo").value = m.nombre ?? "";
+    $("grosorTipo").value = String(m.grosor ?? 1);
+    $("borrarTipo").hidden = !viejo;
+    pintar();
+    $("borrarTipo").onclick = () => {
+      catalogo = catalogo.filter((x) => x.id !== m.id);
+      guardarCatalogo();
+      d.close();
+      v.avisar(`«${viejo.nombre}» quitada de las medidas tipo. Lo ya medido se queda.`, 4000);
+      refrescar();
+    };
+    $("formTipo").onsubmit = (ev) => {
+      ev.preventDefault();
+      const nombre = $("nombreTipo").value.trim().slice(0, 80);
+      if (!nombre) return $("nombreTipo").focus();
+      if (catalogo.some((x) => x.id !== m.id && x.nombre === nombre && familia(x.herr) === familia(h))) {
+        v.avisar(`Ya hay una medida tipo «${nombre}».`, 4000);
+        return $("nombreTipo").focus();
+      }
+      const nuevo = { id: viejo?.id ?? Date.now().toString(36), nombre, herr: h, color: c, grosor: +$("grosorTipo").value || 1 };
+      // Cambiarla cambia también lo ya medido con ella, como un material.
+      if (viejo) {
+        const toca = (a) => NOMBRE[a.tipo] && a.grupo === viejo.nombre && familia(a.tipo) === familia(viejo.herr);
+        if (lista.some(toca)) poner(lista.map((a) => (toca(a) ? { ...a, grupo: nombre, color: c, grosor: a.tipo === "conteo" ? a.grosor : nuevo.grosor } : a)));
+        if (grupo === viejo.nombre) grupo = nombre;
+        if (grupoConteo === viejo.nombre) grupoConteo = nombre;
+      }
+      catalogo = viejo ? catalogo.map((x) => (x.id === viejo.id ? nuevo : x)) : [...catalogo, nuevo];
+      guardarCatalogo();
+      d.close();
+      if (viejo) refrescar(); else usarTipo(nuevo);
+    };
+    d.showModal();
+    if (!m.nombre) $("nombreTipo").focus();
+  }
+
+  function exportarTipos() {
+    if (!catalogo.length) return v.avisar("Todavía no hay medidas tipo que exportar.", 4000);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ medidasTipo: catalogo }, null, 1)], { type: "application/json" }));
+    a.download = "medidas-tipo.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
+  function importarTipos() {
+    const e = document.createElement("input");
+    e.type = "file";
+    e.accept = ".json,application/json";
+    e.onchange = async () => {
+      try {
+        const L = JSON.parse(await e.files[0].text()).medidasTipo;
+        const bien = (L ?? []).filter((m) => typeof m?.nombre === "string" && m.nombre.trim() && familia(m.herr) && /^#[0-9a-f]{6}$/i.test(m.color))
+          .map((m, i) => ({ id: Date.now().toString(36) + i, nombre: m.nombre.trim().slice(0, 80), herr: m.herr, color: m.color.toLowerCase(), grosor: cota(+m.grosor || 1, 0.25, 8) }));
+        if (!bien.length) return v.avisar("Ese archivo no tiene medidas tipo.", 5000);
+        const misma = (a, b) => a.nombre === b.nombre && familia(a.herr) === familia(b.herr);
+        catalogo = [...catalogo.filter((c) => !bien.some((b) => misma(b, c))), ...bien];
+        guardarCatalogo();
+        v.avisar(`${bien.length} medidas tipo importadas.`, 4000);
+        refrescar();
+      } catch {
+        v.avisar("No se pudo leer ese archivo de medidas tipo.", 5000);
+      }
+    };
+    e.click();
   }
   const cifra = (x, u) => (u === "ud" ? String(x) : numero(x, u));
 
@@ -946,6 +1074,10 @@ export function crearHerramientas(v) {
   const claseActual = () => T[tipoActual()].clase;
   for (const c of COLORES) {
     const b = boton("", () => {
+      // En el móvil se ve solo el color elegido: tocarlo despliega los demás.
+      const cs = $("colores");
+      if (estrecha() && !cs.classList.contains("abierto")) { cs.classList.add("abierto"); return; }
+      cs.classList.remove("abierto");
       const s = elegida();
       if (claseActual()) color[claseActual()] = c;
       if (!s) return refrescar();
@@ -958,6 +1090,23 @@ export function crearHerramientas(v) {
     b.style.background = c;
     b.setAttribute("aria-label", "Color " + c);
     $("colores").append(b);
+    const t = b.cloneNode();
+    t.type = "button";
+    $("coloresTipo").append(t);
+  }
+  for (const b of $("herrTipo").children) b.insertAdjacentHTML("afterbegin", icono(b.dataset.h));
+  $("guardarTipo").innerHTML = icono("estrella");
+  $("guardarTipo").onclick = () => {
+    const s = elegida(), t = tipoActual();
+    editarTipo({ nombre: (s ? s.grupo : t === "conteo" ? grupoConteo : grupo) || "", herr: t === "distancia" ? "distancia" : familia(t) === "lin" ? "cadena" : t, color: s?.color ?? color[claseActual()], grosor: s?.grosor ?? grosor });
+  };
+  $("nuevoTipo").onclick = () => editarTipo();
+  $("cerrarTipo").onclick = () => $("dlgTipo").close();
+  $("exportarTipos").onclick = exportarTipos;
+  $("importarTipos").onclick = importarTipos;
+  $("ponerTabla").onclick = () => { if (estrecha()) $("panel").hidden = true; elegir("tabla"); };
+  for (const [b, x] of [["tablaHoja", "hoja"], ["tablaTodas", "todas"]]) {
+    $(b).onclick = () => { alcance = x; const s = elegida(); if (s?.tipo === "tabla") sustituir({ ...s, alcance: x }); else refrescar(); };
   }
   const alCambiar = (n, f) => { $(n).onchange = (e) => { f(e.target, elegida()); lienzo.focus(); }; };
   alCambiar("grosor", (e, s) => {
@@ -973,7 +1122,11 @@ export function crearHerramientas(v) {
   }
   $("aumento").oninput = (e) => { aumento = +e.target.value; $("verAumento").textContent = "×" + aumento; deLupa({ aumento }); };
   alCambiar("guias", (e) => { conGuias = e.checked; deLupa({ guias: conGuias }); });
-  alCambiar("tamTexto", (e, s) => { tam = +e.value; if (s) sustituir({ ...s, tam }); });
+  alCambiar("tamTexto", (e, s) => {
+    const n = +e.value;
+    if (tipoActual() === "tabla") tamTabla = n; else tam = n;
+    if (s) sustituir({ ...s, tam: n });
+  });
   alCambiar("cotas", (e, s) => { cotas = e.checked; if (s) sustituir({ ...s, cotas }); });
   $("grupo").onchange = (e) => {
     const g = e.target.value.trim(), s = elegida(), ct = tipoActual() === "conteo";
@@ -983,7 +1136,10 @@ export function crearHerramientas(v) {
       const deConteo = lista.filter((a) => a.tipo === "conteo"), usados = new Set(deConteo.map((a) => a.color));
       color.contar = deConteo.find((a) => a.grupo === grupoConteo)?.color ?? COLORES.slice(0, 6).find((c) => !usados.has(c)) ?? COLORES[usados.size % 6];
     } else grupo = g;
-    if (s) sustituir({ ...s, grupo: ct ? grupoConteo : g, color: ct ? color.contar : s.color });
+    // Si el nombre es el de una medida tipo, se toman su color y su grosor.
+    const m = tipoDe(g, tipoActual());
+    if (m) { color[claseActual()] = m.color; if (!ct) grosor = m.grosor; }
+    if (s) sustituir({ ...s, grupo: ct ? grupoConteo : g, color: m ? m.color : ct ? color.contar : s.color, grosor: m && !ct ? m.grosor : s.grosor });
     refrescar();
   };
   $("grupo").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); lienzo.focus(); } });
@@ -1026,17 +1182,20 @@ export function crearHerramientas(v) {
     menuDe = b;
     b.setAttribute("aria-expanded", "true");
     const m = $("menu");
-    const pintarlo = () => m.replaceChildren(crear("p", "", titulo), ...filas().map(([t, on, f]) => {
-      const o = boton(t, () => { f(); pintarlo(); refrescar(); });
-      o.setAttribute("role", "menuitemcheckbox");
-      o.setAttribute("aria-checked", String(on));
+    const pintarlo = () => m.replaceChildren(crear("p", "", titulo), ...filas().map(([t, on, f, cierra]) => {
+      const o = boton(t, () => { f(); if (cierra) cerrarMenu(); else { pintarlo(); refrescar(); } });
+      o.setAttribute("role", cierra ? "menuitem" : "menuitemcheckbox");
+      if (!cierra) o.setAttribute("aria-checked", String(on));
       return o;
     }));
     pintarlo();
     m.hidden = false;
     const r = b.getBoundingClientRect();
     m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, r.right - m.offsetWidth)) + "px";
-    m.style.bottom = innerHeight - r.top + 6 + "px";
+    // Hacia arriba desde la barra de abajo; hacia abajo desde la de arriba.
+    const abajo = r.top < innerHeight / 2;
+    m.style.top = abajo ? r.bottom + 6 + "px" : "auto";
+    m.style.bottom = abajo ? "auto" : innerHeight - r.top + 6 + "px";
   }
   addEventListener("pointerdown", (e) => { if (menuDe && !$("menu").contains(e.target) && !menuDe.contains(e.target)) cerrarMenu(); }, true);
   addEventListener("keydown", (e) => { if (e.key === "Escape" && menuDe) cerrarMenu(); });
@@ -1075,7 +1234,8 @@ export function crearHerramientas(v) {
     $("deshacer").disabled = !pasado.length && !curso;
     $("rehacer").disabled = !futuro.length;
     lienzo.classList.toggle("preciso", herr !== "mano");
-    $("pista").textContent = s ? T[t].n : T[t].pista;
+    const pista = s ? T[t].n : T[t].pista;
+    if ($("pista").textContent !== pista) { $("pista").textContent = pista; mostrarPista(); }
 
     $("colores").hidden = !k || calibra;
     const c = s?.color ?? color[k];
@@ -1090,15 +1250,21 @@ export function crearHerramientas(v) {
     const op = t === "marcador" ? [6, 12, 20, 32] : [0.5, 1, 2, 4];
     if (+$("grosor").options[0]?.value !== op[0]) $("grosor").replaceChildren(...op.map((x) => new Option(`${String(x).replace(".", ",")} pt`, x)));
     $("grosor").value = s?.grosor ?? (t === "marcador" ? anchoMarca : t === "detalle" ? grosorDetalle : grosor);
-    $("campoGrosor").hidden = !k || calibra || ["texto", "conteo", "resalte"].includes(t);
-    $("tamTexto").value = s?.tam ?? tam;
-    $("campoTam").hidden = !["texto", "distancia", "conteo", ...CON_COTAS].includes(t);
+    $("campoGrosor").hidden = !k || calibra || ["texto", "conteo", "resalte", "tabla"].includes(t);
+    $("tamTexto").value = s?.tam ?? (t === "tabla" ? tamTabla ?? tamDeTabla(v.pagina()) : tam);
+    $("campoTam").hidden = !["texto", "distancia", "conteo", "tabla", ...CON_COTAS].includes(t);
+    $("campoTabla").hidden = t !== "tabla";
+    $("tablaHoja").setAttribute("aria-pressed", String((s?.alcance ?? alcance) === "hoja"));
+    $("tablaTodas").setAttribute("aria-pressed", String((s?.alcance ?? alcance) === "todas"));
     $("cotas").checked = s ? !!s.cotas : cotas;
     $("campoCotas").hidden = !CON_COTAS.includes(t);
     $("rotuloGrupo").textContent = t === "conteo" ? "Elemento" : "Grupo";
     $("campoGrupo").hidden = calibra || (k !== "medir" && k !== "contar");
     if (document.activeElement !== $("grupo")) $("grupo").value = s ? s.grupo ?? "" : t === "conteo" ? grupoConteo : grupo;
-    $("grupos").replaceChildren(...[...new Set(lista.filter((a) => (a.tipo === "conteo") === (t === "conteo")).map((a) => a.grupo).filter(Boolean))].map((g) => new Option(g)));
+    const deTipo = catalogo.filter((c) => familia(c.herr) === familia(t)).map((c) => c.nombre);
+    $("grupos").replaceChildren(...[...new Set([...deTipo, ...lista.filter((a) => (a.tipo === "conteo") === (t === "conteo")).map((a) => a.grupo).filter(Boolean)])].map((g) => new Option(g)));
+    const nom = s ? s.grupo : t === "conteo" ? grupoConteo : grupo;
+    $("guardarTipo").hidden = $("campoGrupo").hidden || !familia(t) || !!tipoDe(nom, t);
 
     const abierta = !!curso && !curso.libre;
     $("pista").hidden = abierta && !!curso.escala && !calibra; // deja sitio a la medida
@@ -1119,14 +1285,45 @@ export function crearHerramientas(v) {
     $("polar").title = `Rastreo polar cada ${paso}° (F10)`;
     $("iman").title = `Referencia a objetos: ${TIPOS.filter(([b]) => tipos & b).map(([, t]) => t.split(" ")[0].toLowerCase()).join(", ")} (F3)`;
     if (!$("panel").hidden) pintarPanel();
+    // En el móvil la barra de opciones se esconde si no tiene nada que ofrecer.
+    $("opciones").classList.toggle("vacia", [...$("opciones").children].every((e) => e.id === "pista" || e.hidden || e.tagName === "DATALIST"));
     v.redibujar();
   }
 
+  // En el móvil la pista flota un momento sobre la hoja en vez de ocupar la barra.
+  let relojPista = 0;
+  function mostrarPista() {
+    const e = $("pista");
+    // Tras el repintado: la barra de opciones puede estar apareciendo ahora mismo.
+    requestAnimationFrame(() => { e.style.top = Math.round($("vista").getBoundingClientRect().top + 8) + "px"; });
+    e.classList.add("visible");
+    clearTimeout(relojPista);
+    relojPista = setTimeout(() => e.classList.remove("visible"), 4500);
+  }
+
   function pintarPanel() {
-    const n = mediciones();
+    const n = mediciones(), tt = totales();
+    $("sinTipos").hidden = !!catalogo.length;
+    $("exportarTipos").disabled = !catalogo.length;
+    $("catalogo").replaceChildren(...catalogo.map((m) => {
+      const f = crear("li"), b = boton("", () => usarTipo(m)), e = boton("✎", () => editarTipo(m)), mu = crear("i");
+      const t = tt.find((x) => x.nombre === m.nombre && x.clase === familia(m.herr)), activa = herr !== "mano" && familia(herr) === familia(m.herr) && (herr === "conteo" ? grupoConteo : grupo) === m.nombre;
+      mu.style.background = m.color;
+      b.className = "usar";
+      b.title = `Medir «${m.nombre}» (${T[m.herr].n.toLowerCase()})`;
+      b.setAttribute("aria-pressed", String(activa));
+      b.innerHTML = icono(m.herr);
+      b.prepend(mu);
+      b.append(crear("span", "", m.nombre), crear("b", "", t ? `${cifra(t.x, t.u)} ${t.u}` : ""));
+      e.className = "editar";
+      e.title = `Editar «${m.nombre}»`;
+      e.setAttribute("aria-label", e.title);
+      f.append(b, e);
+      return f;
+    }));
     $("excel").disabled = !n.length;
     $("vacio").hidden = !!n.length;
-    $("totales").replaceChildren(...totales().map((t) => {
+    $("totales").replaceChildren(...tt.map((t) => {
       const f = crear("li"), m = crear("i");
       m.style.background = t.color;
       f.append(m, crear("span", "", t.grupo), crear("b", "", `${cifra(t.x, t.u)} ${t.u}`));
@@ -1145,6 +1342,7 @@ export function crearHerramientas(v) {
 
   return {
     get activa() { return herr !== "mano"; },
+    menu: abrirMenu,
     abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, refrescar, terminar,
     /** true si el doble clic ya ha servido para algo y no debe hacer zoom. */
     dobleClic(x, y) {
@@ -1157,7 +1355,7 @@ export function crearHerramientas(v) {
       if (["medir", "dibujar"].includes(T[herr].clase)) detectar(v.pagina());
       refrescar();
     },
-    estado: () => ({ lista, escalas, herr, curso, cursor }), // para las pruebas
+    estado: () => ({ lista, escalas, herr, curso, cursor, catalogo, sel }), // para las pruebas
     enLote,
   };
 }

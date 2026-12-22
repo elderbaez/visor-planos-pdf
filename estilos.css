@@ -25,9 +25,16 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 body { display: flex; flex-direction: column; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--texto); background: var(--fondo); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: 100%; }
-#barra { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; background: var(--barra); border-bottom: 1px solid var(--linea); }
-#nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#controles { display: flex; align-items: center; gap: 16px; }
+#barra { flex: none; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; background: var(--barra); border-bottom: 1px solid var(--linea); }
+#nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+#controles { display: flex; align-items: center; gap: 14px; }
+button svg { display: block; flex: none; }
+.ico { width: 34px; padding: 0; display: inline-grid; place-items: center; }
+#barra .ico { border-color: transparent; }
+#barra .ico:hover:not(:disabled) { border-color: var(--linea); }
+#abrir, #guardar { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 9px; }
+#zoom { min-width: 64px; font-variant-numeric: tabular-nums; border-color: transparent; }
+#zoom:hover { border-color: var(--linea); }
 .grupo { display: flex; align-items: center; gap: 4px; }
 button { font: inherit; color: inherit; min-height: 32px; min-width: 32px; padding: 4px 10px; border: 1px solid var(--linea); border-radius: 6px; background: transparent; cursor: pointer; white-space: nowrap; }
 button:hover { border-color: var(--suave); }
@@ -36,10 +43,9 @@ button[aria-pressed="true"] { border-color: var(--acento); color: var(--acento);
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 #lienzo:focus-visible { outline: none; }
 input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--linea); border-radius: 6px; padding: 4px 8px; min-height: 32px; }
-#pagina { width: 72px; text-align: right; }
+#pagina { width: 52px; text-align: right; }
 #total, #zoom { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #total { color: var(--suave); }
-#zoom { min-width: 60px; text-align: center; }
 #cuerpo { flex: 1; min-height: 0; display: flex; }
 #vista { position: relative; flex: 1; min-width: 0; min-height: 0; }
 button:disabled { opacity: .4; cursor: default; }
@@ -70,6 +76,27 @@ select { background: var(--barra); }
 .segmentos button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .segmentos button svg { width: 18px; height: 18px; }
 .segmentos button[aria-pressed="true"] { background: var(--acento); color: var(--sobre); }
+.segmentos.texto button { width: auto; padding: 4px 10px; }
+#guardarTipo { color: var(--aviso); }
+#guardarTipo svg { width: 20px; height: 20px; }
+#panel .cabeza { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+#panel .cabeza h2 { margin: 0; }
+#panel .fila { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+#panel .fila button { flex: 1; }
+#catalogo li { display: flex; gap: 2px; margin-bottom: 2px; }
+#catalogo .usar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; border-color: transparent; }
+#catalogo .usar:hover, #catalogo .editar:hover { border-color: var(--linea); }
+#catalogo .usar[aria-pressed="true"] { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); color: inherit; }
+#catalogo .usar svg { width: 18px; height: 18px; color: var(--suave); }
+#catalogo i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+#catalogo .editar { flex: none; padding: 0; width: 34px; border-color: transparent; color: var(--suave); }
+.opcionesTipo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.opcionesTipo button { display: flex; align-items: center; gap: 6px; text-align: left; }
+.opcionesTipo button svg { width: 18px; height: 18px; }
+.opcionesTipo button[aria-pressed="true"] { background: var(--acento); color: var(--sobre); border-color: var(--acento); }
+dialog .colores { display: flex; flex-wrap: wrap; gap: 2px; }
+#nombreTipo { width: min(340px, 75vw); }
+dialog .izquierda { margin-right: auto; }
 #aumento { width: 90px; vertical-align: middle; accent-color: var(--acento); min-height: 0; }
 #verAumento { font-variant-numeric: tabular-nums; }
 #archivo { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
@@ -143,10 +170,21 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
   .color { min-width: 34px; width: 34px; min-height: 34px; height: 34px; }
 }
 @media (max-width: 760px) {
-  #barra { flex-wrap: wrap; gap: 8px; }
-  #nombre { flex-basis: 40%; }
-  #controles { width: 100%; justify-content: space-between; gap: 8px; }
-  #entera, #ancho { display: none; }
+  /* Una sola fila arriba: abrir, nombre, hoja, zoom (menú) y guardar. */
+  #barra { gap: 6px; padding: 5px 8px; }
+  #barra .txt, #anterior, #siguiente, #menos, #mas, #ancho, #entera { display: none; }
+  #abrir, #guardar { width: 40px; padding: 0; justify-content: center; }
+  #nombre { font-size: 13px; }
+  #controles { gap: 4px; }
+  #pagina { width: 42px; padding: 4px 6px; }
+  #zoom { min-width: 54px; padding: 4px 6px; }
+  #opciones { padding: 0 8px; }
+  #opciones.vacia { height: 0; border: 0; overflow: visible; }
+  /* La pista flota un momento sobre la hoja. */
+  #pista { position: fixed; z-index: 2; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: 6px 14px; border-radius: 16px; background: var(--barra); border: 1px solid var(--linea); box-shadow: 0 2px 10px rgb(0 0 0 / .15); white-space: normal; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  #pista.visible { opacity: 1; }
+  /* Solo el color elegido; al tocarlo se despliegan los demás. */
+  #colores:not(.abierto) .color:not([aria-pressed="true"]) { display: none; }
   #cuerpo { flex-direction: column-reverse; position: relative; }
   #herramientas { width: 100%; flex-direction: row; padding: 4px 6px; overflow-x: auto; border-right: 0; border-top: 1px solid var(--linea); }
   #herramientas hr { width: 1px; height: 24px; margin: 0 3px; }
