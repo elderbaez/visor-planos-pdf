@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=13";
-import { crearBuscador } from "./buscar.js?v=13";
-import { crearExtras } from "./extras.js?v=13";
+import { crearHerramientas } from "./herramientas.js?v=14";
+import { crearBuscador } from "./buscar.js?v=14";
+import { crearExtras } from "./extras.js?v=14";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=13";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=14";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=13", { type: "module" });
+  const w = new Worker("worker.js?v=14", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -686,11 +686,18 @@ addEventListener("drop", (e) => {
 // La rueda desplaza (Ctrl+rueda amplía), o amplía como en CAD si se elige así
 // en el menú del zoom (entonces se desplaza arrastrando con el botón central).
 let ruedaAmplia = (() => { try { return localStorage.getItem("visor-rueda") === "ampliar"; } catch { return false; } })();
-function ponerRueda(si) {
+function ponerRueda(si, callado = false) {
   ruedaAmplia = si;
   try { localStorage.setItem("visor-rueda", si ? "ampliar" : "desplazar"); } catch { /* navegación privada */ }
-  avisar(si ? "La rueda amplía; arrastra con el botón central para desplazarte." : "La rueda desplaza; Ctrl+rueda amplía.", 3000);
+  // Botón de la barra de abajo (no tiene sentido sin ratón: se oculta en tabletas).
+  const b = $("rueda");
+  b.hidden = TABLETA;
+  b.setAttribute("aria-pressed", String(si));
+  b.title = si ? "La rueda del ratón amplía, como en CAD (pulsa para que desplace). Arrastra con el botón central para moverte." : "La rueda del ratón desplaza; Ctrl+rueda amplía (pulsa para que amplíe, como en CAD)";
+  if (!callado) avisar(si ? "La rueda amplía; arrastra con el botón central para desplazarte." : "La rueda desplaza; Ctrl+rueda amplía.", 3000);
 }
+ponerRueda(ruedaAmplia, true);
+$("rueda").onclick = () => ponerRueda(!ruedaAmplia);
 lienzo.addEventListener("wheel", (e) => {
   e.preventDefault();
   const u = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? H : 1;

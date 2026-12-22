@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:">
 <title>Visor de planos PDF</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="estilos.css?v=13">
-<script src="arranque.js?v=13"></script>
+<link rel="stylesheet" href="estilos.css?v=14">
+<script src="arranque.js?v=14"></script>
 </head>
 <body>
 <header id="barra">
@@ -118,6 +118,7 @@
   <i class="separa"></i>
   <button id="grosores" class="icono" data-icono="grosores" aria-pressed="true" title="Mostrar grosor de línea" aria-label="Mostrar grosor de línea"></button>
   <button id="anotFinas" class="icono" data-icono="anotFinas" aria-pressed="true" title="Anotaciones finas: en pantalla no engordan al acercarte ni tapan el plano (el PDF guardado lleva su grosor)" aria-label="Anotaciones finas"></button>
+  <button id="rueda" class="icono" data-icono="rueda" aria-pressed="false" aria-label="La rueda del ratón amplía"></button>
   <button id="lupa" class="icono" data-icono="lupa" aria-pressed="false" title="Ampliador que sigue al cursor al marcar puntos" aria-label="Ampliador del cursor"></button>
   <i class="separa"></i>
   <button id="verPanel" class="icono" data-icono="verPanel" aria-pressed="false" title="Mediciones: totales y exportar a Excel" aria-label="Mediciones"></button>
@@ -174,6 +175,6 @@
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

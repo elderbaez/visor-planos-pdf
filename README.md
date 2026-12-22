@@ -4,7 +4,7 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 
 - **Buscar texto** en todo el PDF (Ctrl+F o la lupa de arriba), sin distinguir mayúsculas ni acentos: resalta lo
   hallado, dice cuántas veces sale y lleva a cada una con Intro / Mayús+Intro, acercando si la letra es muy pequeña.
-- **Zoom** de 2 % a 30 000 %. En el menú del zoom se elige si la rueda del ratón desplaza (Ctrl+rueda amplía) o amplía
+- **Zoom** de 2 % a 30 000 %. Con el botón del ratón de la barra de abajo (o en el menú del zoom) se elige si la rueda del ratón desplaza (Ctrl+rueda amplía) o amplía
   como en CAD (entonces se desplaza arrastrando con el botón central).
 - **Hojas, índice y capas** en un panel lateral: miniaturas de todas las hojas, el índice (marcadores) del PDF y sus
   capas de CAD para encenderlas o apagarlas.

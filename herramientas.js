@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=13";
+import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=14";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -57,6 +57,7 @@ const ICONOS = {
   imagen: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8 8"/>',
   vista: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
   comparar: '<rect x="3.5" y="3.5" width="11" height="13" rx="1"/><rect x="9.5" y="7.5" width="11" height="13" rx="1" stroke-dasharray="2.4 2"/>',
+  rueda: '<rect x="3.5" y="3" width="9" height="15" rx="4.5"/><path d="M8 6.5v3"/><circle cx="17" cy="15.5" r="3.3"/><path d="M19.4 17.9L21.5 20M15.6 15.5h2.8M17 14.1v2.8"/>',
   anotFinas: '<path d="M4 20L20 4" stroke-width="1"/><path d="M4 12.5L12.5 4" stroke-width="3.6" opacity=".35"/><path d="M11.5 20L20 11.5" stroke-width="3.6" opacity=".35"/>',
   lupa: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v4M12 13.5v4M6.5 12h4M13.5 12h4"/>',
   verPanel: '<path d="M17 5H7l6 7-6 7h10"/>',
