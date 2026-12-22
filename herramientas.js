@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, cajaFija, cajaTexto, centro, cota, dentro, desfaseHasta, directriz, dist, esCaja, lineaDeCota, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=24";
+import { PAPEL, PT_M, aSegmento, cajaFija, cajaTexto, centro, cota, dentro, desfaseHasta, directriz, dist, esCaja, lineaDeCota, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=25";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -827,18 +827,19 @@ export function crearHerramientas(v) {
 
   // ---------- Dibujo ----------
 
-  /** De lejos, líneas y letra se agrandan lo justo para que se sigan viendo.
-   *  `fina`: de cerca tampoco engordan (líneas de 1,5 px y rótulos pequeños), para
-   *  no tapar el plano que se usa de referencia. Solo en pantalla: el PDF guardado
-   *  lleva el grosor y la letra de verdad. */
+  /** En pantalla, letras, números de conteo y rótulos van a su tamaño de verdad, como
+   *  en el PDF guardado (antes se agrandaban de lejos y no coincidían al exportar).
+   *  Las líneas, eso sí, nunca por debajo de 1 px (como en cualquier visor de PDF).
+   *  `fina`: de cerca las líneas no engordan (1,5 px como mucho) y los rótulos de las
+   *  medidas no pasan de 15 px, para no tapar el plano que se usa de referencia. */
   function efectivos(a, fina = anotFinas) {
     const z = v.cam.z;
-    if (a.tipo === "tabla") return { w: a.grosor, tam: a.tam, min: 0 }; // es parte del plano: se ve a su tamaño
-    // Las notas con cuadro llevan el borde que se eligió (las finas no lo adelgazan);
-    // con ancho fijo, la letra va a su tamaño para que los renglones no cambien.
-    if (esCaja(a)) return { w: Math.max(a.grosor, 1 / z), tam: cajaFija(a) ? a.tam : Math.max(a.tam, 8 / z), min: 0 };
-    const r = { w: Math.max(a.grosor, (a.tipo === "marcador" ? 4 : 1.5) / z), tam: Math.max(a.tam, (a.tipo === "conteo" ? 13 : 8) / z), min: 34 / z };
-    if (fina && a.tipo !== "marcador") r.w = 1.5 / z;
+    // La tabla es parte del plano; e imprimiendo (o la hoja como imagen) no cuenta la vista.
+    if (a.tipo === "tabla" || imprimiendo) return { w: a.grosor, tam: a.tam, min: 0 };
+    // Las notas con cuadro llevan el borde que se eligió (las finas no lo adelgazan).
+    if (esCaja(a)) return { w: Math.max(a.grosor, 1 / z), tam: a.tam, min: 0 };
+    const r = { w: Math.max(a.grosor, 1 / z), tam: a.tam, min: 0 };
+    if (fina && a.tipo !== "marcador") r.w = Math.min(r.w, 1.5 / z);
     if (fina && a.tipo !== "texto") r.tam = Math.min(r.tam, (a.tipo === "conteo" ? 16 : 15) / z);
     return r;
   }

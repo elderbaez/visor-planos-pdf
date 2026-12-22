@@ -25,6 +25,9 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   un clic fuera terminan. La esquina de abajo a la derecha estira el cuadro; doble clic (o «Editar texto») lo edita.
 - **Texto con directriz**: primero a qué apunta la flecha, luego dónde va el texto. La flecha sale del lado del
   cuadro más cercano y su punta se puede mover luego con su asa.
+- **Lo que se ve es lo que se guarda**: letras, números de conteo y rótulos de medida se ven a su tamaño real en la
+  hoja, también de lejos, igual que en el PDF guardado. En un A0 visto entero, una letra de 12 pt sale pequeña: para
+  que se lea impreso conviene 28 pt o más (la lista llega a 100 pt).
 - **Resaltar** a mano o por zonas.
 - **Lupa de detalle**: amplía una zona del plano en un recuadro (×2 a ×8, rectangular o circular, con guías) que se
   coloca donde se quiera. En el PDF guardado va en vector.
