@@ -99,26 +99,33 @@ select { background: var(--barra); }
 dialog .colores { display: flex; flex-wrap: wrap; gap: 2px; }
 #nombreTipo { width: min(340px, 75vw); }
 dialog .izquierda { margin-right: auto; }
-#estiloNota { gap: 8px; }
-#estiloNota .fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-#estiloNota .rotulo { width: 44px; color: var(--suave); }
-#estiloNota .colores { flex: 1; min-width: 0; }
-dialog .color { box-shadow: inset 0 0 0 1px rgb(0 0 0 / .25); }
+/* Nota de texto: se escribe sobre el plano (el cuadro tiene la letra, el borde y el
+   fondo de verdad) y el estilo se elige en un panel flotante. */
+#textoNota { position: fixed; z-index: 30; margin: 0; min-height: 0; border-radius: 0; resize: none; overflow: hidden; box-sizing: border-box; outline: 1.5px dashed #0b5cd5; outline-offset: 2px; caret-color: #0b5cd5; }
+#textoNota::placeholder { color: #9aa3ad; }
+#panelTexto { position: fixed; z-index: 31; display: grid; gap: 8px; width: 404px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: 10px; background: var(--barra); color: var(--texto); box-shadow: 0 8px 28px rgb(0 0 0 / .22); }
+#panelTexto[hidden] { display: none; }
+#estiloNota { display: grid; gap: 6px; }
+#estiloNota .fila { display: flex; align-items: center; gap: 8px; }
+#estiloNota .rotulo { width: 42px; flex: none; color: var(--suave); }
+#estiloNota .colores { display: flex; gap: 1px; flex: 1; min-width: 0; }
+#estiloNota .auto { margin-left: auto; white-space: nowrap; color: var(--suave); }
+#estiloNota .color { width: 24px; min-width: 24px; height: 24px; min-height: 24px; border-width: 3px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .25); }
+#estiloNota select { min-height: 28px; padding: 2px 6px; }
 .color.ninguno { background: #fff linear-gradient(135deg, transparent 45%, #d3222a 45%, #d3222a 55%, transparent 55%); }
-dialog .papel { padding: 14px; border-radius: 6px; background-color: #fff; background-image: linear-gradient(90deg, rgb(0 0 0 / .07) 1px, transparent 1px), linear-gradient(rgb(0 0 0 / .07) 1px, transparent 1px); background-size: 14px 14px; }
+#panelTexto .acciones { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+#panelTexto .ayuda { margin-right: auto; font-size: 12px; color: var(--suave); }
 @media (max-width: 760px) {
-  dialog:has(#estiloNota) { padding: 14px; }
-  #textoNota { height: 72px; }
-  #estiloNota { gap: 6px; }
-  #estiloNota .fila { gap: 2px 8px; }
-  #estiloNota .fila select { margin-left: auto; }
-  #estiloNota .colores { order: 3; flex: 0 0 100%; gap: 1px; }
-  #estiloNota .color { width: 31px; min-width: 31px; height: 31px; min-height: 31px; border-width: 3px; }
-  dialog .papel { padding: 8px; }
-  #muestraNota { max-height: 60px; }
+  /* En el teléfono el panel va arriba, debajo de la cabecera: el teclado ocupa la parte de abajo. */
+  #panelTexto { left: 6px !important; right: 6px; top: 52px !important; width: auto; padding: 8px; gap: 6px; }
+  #panelTexto, #estiloNota { grid-template-columns: minmax(0, 1fr); }
+  #estiloNota .fila:first-child { flex-wrap: wrap; row-gap: 6px; }
+  #estiloNota .fila:first-child .rotulo { display: none; }
+  #estiloNota .segmentos button { width: 30px; }
+  #estiloNota .colores { overflow-x: auto; scrollbar-width: none; }
+  #estiloNota .color { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+  #panelTexto .ayuda { display: none; }
 }
-#muestraNota { padding: 4px 6px; font: 15px/1.25 Helvetica, Arial, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 110px; overflow: hidden; }
-#muestraNota.ajustada { width: fit-content; max-width: 100%; }
 #aumento { width: 90px; vertical-align: middle; accent-color: var(--acento); min-height: 0; }
 #verAumento { font-variant-numeric: tabular-nums; }
 #archivo { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }

@@ -79,7 +79,7 @@ export class Motor {
    *  `tipos`: suma de 1 extremo, 2 cruce, 4 punto medio y 8 línea. */
   iman(n, x, y, r, tipos = 15) {
     const p = this.x.iman(n, x, y, r, tipos) >>> 0;
-    return p ? Array.from(new Float64Array(this.x.memory.buffer, p, 3)) : null;
+    return p ? Array.from(new Float64Array(this.x.memory.buffer, p, 7)) : null;
   }
 
   escalas(n) {

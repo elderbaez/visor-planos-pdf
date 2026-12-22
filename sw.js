@@ -2,7 +2,7 @@
 // aplicación. La página se pide primero a la red (así llegan las versiones
 // nuevas) y, si no hay conexión o tarda, sale de la copia. Lo que lleva ?v=
 // (no cambia nunca), las fuentes y los iconos salen de la copia.
-const V = "?v=23";
+const V = "?v=24";
 const CACHE = "visor-planos";
 const BASE = [
   "./", "manifest.webmanifest", "iconos/icono-32.png", "iconos/icono-192.png",

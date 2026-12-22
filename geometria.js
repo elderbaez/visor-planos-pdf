@@ -163,6 +163,25 @@ export function tablaDe(a, { filas = [], sub = "" } = {}, giro = 0) {
   return { t, h, h1, pad, mu, x2, x3, W, H, titulo, Q, esquinas: [Q(0, 0), Q(W, 0), Q(W, H), Q(0, H)] };
 }
 
+/** Línea de una cota desplazada `h` puntos (a la izquierda de A→B si es positivo). */
+export function lineaDeCota(a, h = a.desfase ?? 0) {
+  const [A, B] = a.pts, l = dist(A, B) || 1, n = [-(B[1] - A[1]) / l, (B[0] - A[0]) / l];
+  return [A, B].map((q) => [q[0] + n[0] * h, q[1] + n[1] * h]);
+}
+/** Desfase que lleva la línea de cota de A→B hasta pasar por `q`. */
+export function desfaseHasta([A, B], q) {
+  const l = dist(A, B) || 1;
+  return ((q[0] - A[0]) * -(B[1] - A[1]) + (q[1] - A[1]) * (B[0] - A[0])) / l;
+}
+
+/** Directriz de un texto con flecha: del centro del lado del cuadro más cercano
+ *  a la punta, hasta la punta. Nulo si no tiene o la punta cae dentro. */
+export function directriz(a, k) {
+  if (!a.punta || dentro(k, a.punta)) return null;
+  const lados = k.map((q, i) => [(q[0] + k[(i + 1) % 4][0]) / 2, (q[1] + k[(i + 1) % 4][1]) / 2]);
+  return [lados.reduce((m, q) => (dist(q, a.punta) < dist(m, a.punta) ? q : m)), a.punta];
+}
+
 /** Nota de texto con cuadro (borde, fondo, ancho y alineación). Las de antes
  *  (sin `alin`) eran renglones sueltos con fondo blanco. */
 export const esCaja = (a) => a.tipo === "texto" && a.alin != null;
@@ -248,11 +267,18 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
   switch (a.tipo) {
     case "distancia":
     case "calibrar": {
-      P(camino(p));
       const [A, B] = p, l = dist(A, B) || 1, k = tam * 0.4, dx = (B[0] - A[0]) / l, dy = (B[1] - A[1]) / l;
+      const h = a.tipo === "distancia" && p.length > 1 ? a.desfase ?? 0 : 0, [C, D] = h ? lineaDeCota(a, h) : p;
+      if (h) {
+        // Cota desplazada: líneas de referencia desde cerca de lo medido hasta
+        // un poco más allá de la línea de cota.
+        const n = [-dy, dx], sg = Math.sign(h), hueco = Math.min(Math.abs(h), tam * 0.3), mas = h + sg * tam * 0.4;
+        for (const q of p) P(camino([[q[0] + n[0] * sg * hueco, q[1] + n[1] * sg * hueco], [q[0] + n[0] * mas, q[1] + n[1] * mas]]), { w: w * 0.6 });
+      }
+      P(camino([C, D]));
       // Topes oblicuos, como en una cota de arquitectura.
-      for (const q of p) P([["m", q[0] - (dx - dy) * k, q[1] - (dy + dx) * k], ["l", q[0] + (dx - dy) * k, q[1] + (dy + dx) * k]], { w: w * 1.6 });
-      if (a.tipo === "distancia") rotulo(A, B, largo(l, e));
+      for (const q of [C, D]) P([["m", q[0] - (dx - dy) * k, q[1] - (dy + dx) * k], ["l", q[0] + (dx - dy) * k, q[1] + (dy + dx) * k]], { w: w * 1.6 });
+      if (a.tipo === "distancia") rotulo(C, D, largo(l, e));
       break;
     }
     case "cadena": {
@@ -364,7 +390,14 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
     }
     case "texto": {
       if (esCaja(a)) {
-        const ang = a.giro ?? giro, g = cajaTexto(a, tam, ang), d = camino(g.esquinas, true);
+        const ang = a.giro ?? giro, g = cajaTexto(a, tam, ang), d = camino(g.esquinas, true), l = directriz(a, g.esquinas);
+        if (l) {
+          // Directriz con su flecha, del color del borde.
+          const [A, B] = l, lc = a.borde ?? c, n = dist(A, B) || 1, k = Math.min(Math.max(w * 5, tam * 0.8), n * 0.6), f = Math.atan2(B[1] - A[1], B[0] - A[0]);
+          const ala = (s) => [B[0] - k * Math.cos(f + s), B[1] - k * Math.sin(f + s)];
+          P(camino([A, [B[0] - ((B[0] - A[0]) / n) * k * 0.7, B[1] - ((B[1] - A[1]) / n) * k * 0.7]]), { trazo: lc });
+          P(camino([B, ala(0.4), ala(-0.4)], true), { relleno: lc, trazo: null });
+        }
         if (a.fondo) P(d, { trazo: null, relleno: a.fondo, alfa: a.opac ?? 1 });
         if (a.borde) P(d, { trazo: a.borde });
         for (const l of g.lineas) texto(...g.Q(l.x, l.y), ang, l.s, { al: a.alin, fondo: false });

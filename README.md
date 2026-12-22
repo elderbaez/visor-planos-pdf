@@ -14,16 +14,23 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   ve como imagen** PNG, y **comparar con otra revisión** del plano: lo que solo está en este PDF sale en rojo, lo que
   solo está en el otro en azul y lo que no cambia en negro.
 - **Medir**: distancias, recorridos y áreas. La escala se lee del plano, se elige o se calibra con una medida conocida.
+  Con «Cota desplazada» la distancia se marca como en CAD: dos extremos y luego dónde va la línea de cota, con sus
+  líneas de referencia; el asa del centro la acerca o la aleja.
 - **Contar** elementos por grupos, con totales y exportación a Excel (CSV).
 - **Dibujar** líneas, rectángulos, círculos, flechas, texto y a mano alzada, marcando puntos o escribiendo medidas
   como en CAD: `3,5`, `3,5<45` (ángulo), `4x3` (en cada eje).
-- **Notas de texto con cuadro**: con un toque el cuadro toma el ancho del texto; arrastrando se le da un ancho fijo y
-  el texto se corta en renglones. Se elige letra, alineación, color, borde (color y grosor) y fondo (color y
-  opacidad); la esquina de abajo a la derecha estira el cuadro. Doble clic (o «Editar texto») para cambiarlo.
+- **Notas de texto con cuadro**, escritas en el sitio: se ve la nota tal como quedará mientras se escribe, y un panel
+  flotante al lado tiene letra, alineación, color, borde (color y grosor) y fondo (color y opacidad). Con un toque el
+  cuadro toma el ancho del texto; arrastrando se le da un ancho fijo y el texto se corta en renglones. Esc, «Listo» o
+  un clic fuera terminan. La esquina de abajo a la derecha estira el cuadro; doble clic (o «Editar texto») lo edita.
+- **Texto con directriz**: primero a qué apunta la flecha, luego dónde va el texto. La flecha sale del lado del
+  cuadro más cercano y su punta se puede mover luego con su asa.
 - **Resaltar** a mano o por zonas.
 - **Lupa de detalle**: amplía una zona del plano en un recuadro (×2 a ×8, rectangular o circular, con guías) que se
   coloca donde se quiera. En el PDF guardado va en vector.
-- **Barra de estado** como en CAD: orto (F8), rastreo polar (F10), referencia a objetos con sus tipos (F3), rastreo
+- **Barra de estado** como en CAD: orto (F8), rastreo polar (F10), referencia a objetos con sus tipos (F3: extremo,
+  punto medio, intersección, cercano, perpendicular y paralelo, en el plano y en lo dibujado; para el paralelo se para
+  el cursor un momento sobre la línea de referencia y luego se va en su dirección), rastreo
   de referencias (F11), grosor de línea, anotaciones finas (en pantalla no engordan al acercarte ni tapan el plano; el PDF guardado lleva su grosor) y ampliador del cursor. Lo que se está dibujando sale siempre fino y medio transparente.
 - **Medidas tipo** (como el Tool Chest de Bluebeam): materiales o elementos con nombre, herramienta (distancia,
   longitud en polilínea, área o conteo), color y grosor, para reutilizarlos en cualquier PDF. Cambiar una cambia lo ya

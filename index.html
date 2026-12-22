@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=23">
-<script src="arranque.js?v=23"></script>
+<link rel="stylesheet" href="estilos.css?v=24">
+<script src="arranque.js?v=24"></script>
 </head>
 <body>
 <header id="barra">
@@ -69,6 +69,7 @@
   </div>
   <span id="campoTabla" class="segmentos texto" role="group" aria-label="Qué suma la tabla" hidden><button id="tablaHoja" title="Sumar lo medido en esta hoja">Esta hoja</button><button id="tablaTodas" title="Sumar lo medido en todo el documento">Todas</button></span>
   <label id="campoCotas" hidden><input id="cotas" type="checkbox" checked> <span>Cotas</span></label>
+  <label id="campoDesfase" hidden title="Tras los dos extremos, un tercer punto dice dónde va la línea de cota"><input id="desfase" type="checkbox"> <span>Cota desplazada</span></label>
   <button id="editarTexto" hidden>Editar texto</button>
   <button id="borrar" hidden title="Borrar (Supr)">Borrar</button>
 </div>
@@ -135,21 +136,16 @@
     <div class="acciones"><button value="no" formnovalidate>Cancelar</button><button value="si" class="principal">Abrir</button></div>
   </form>
 </dialog>
-<dialog id="dlgTexto">
-  <form method="dialog">
-    <label for="textoNota">Texto</label>
-    <textarea id="textoNota" rows="4"></textarea>
-    <div id="estiloNota">
-      <div class="fila"><span class="rotulo">Letra</span><select id="tamNota" aria-label="Tamaño de letra"></select><span id="alinNota" class="segmentos" role="group" aria-label="Alineación"><button type="button" data-al="0" title="A la izquierda" aria-label="A la izquierda"></button><button type="button" data-al="1" title="Centrado" aria-label="Centrado"></button><button type="button" data-al="2" title="A la derecha" aria-label="A la derecha"></button></span></div>
-      <div class="fila"><span class="rotulo">Color</span><div id="colorNota" class="colores"></div></div>
-      <div class="fila"><span class="rotulo">Borde</span><div id="bordeNota" class="colores"></div><select id="grosorNota" aria-label="Grosor del borde"><option value="0.25">0,25 pt</option><option value="0.5">0,5 pt</option><option value="1">1 pt</option><option value="2">2 pt</option><option value="4">4 pt</option></select></div>
-      <div class="fila"><span class="rotulo">Fondo</span><div id="fondoNota" class="colores"></div><select id="opacNota" aria-label="Opacidad del fondo"><option value="1">Opaco</option><option value="0.75">75 %</option><option value="0.5">50 %</option><option value="0.25">25 %</option></select></div>
-      <label class="fila"><input id="autoNota" type="checkbox"> <span>Ancho según el texto</span></label>
-    </div>
-    <div class="papel" aria-hidden="true"><div id="muestraNota"></div></div>
-    <div class="acciones"><button value="no" formnovalidate>Cancelar</button><button value="si" class="principal">Poner</button></div>
-  </form>
-</dialog>
+<textarea id="textoNota" hidden spellcheck="false" autocomplete="off" aria-label="Texto de la nota" placeholder="Escribe aquí"></textarea>
+<div id="panelTexto" hidden role="dialog" aria-label="Estilo del texto">
+  <div id="estiloNota">
+    <div class="fila"><span class="rotulo">Letra</span><select id="tamNota" aria-label="Tamaño de letra"></select><span id="alinNota" class="segmentos" role="group" aria-label="Alineación"><button type="button" data-al="0" title="A la izquierda" aria-label="A la izquierda"></button><button type="button" data-al="1" title="Centrado" aria-label="Centrado"></button><button type="button" data-al="2" title="A la derecha" aria-label="A la derecha"></button></span><label class="auto"><input id="autoNota" type="checkbox"> <span>Ancho según el texto</span></label></div>
+    <div class="fila"><span class="rotulo">Color</span><div id="colorNota" class="colores"></div></div>
+    <div class="fila"><span class="rotulo">Borde</span><div id="bordeNota" class="colores"></div><select id="grosorNota" aria-label="Grosor del borde"><option value="0.25">0,25 pt</option><option value="0.5">0,5 pt</option><option value="1">1 pt</option><option value="2">2 pt</option><option value="4">4 pt</option></select></div>
+    <div class="fila"><span class="rotulo">Fondo</span><div id="fondoNota" class="colores"></div><select id="opacNota" aria-label="Opacidad del fondo"><option value="1">Opaco</option><option value="0.75">75 %</option><option value="0.5">50 %</option><option value="0.25">25 %</option></select></div>
+  </div>
+  <div class="acciones"><span class="ayuda">Esc o clic fuera: terminar</span><button id="cancelarNota" type="button">Cancelar</button><button id="listoNota" type="button" class="principal">Listo</button></div>
+</div>
 <dialog id="dlgEscala">
   <form id="formEscala">
     <h2>Escala del plano</h2>
@@ -188,6 +184,6 @@
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>
