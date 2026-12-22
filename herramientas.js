@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=6";
+import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=7";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -48,6 +48,7 @@ const ICONOS = {
   iman: '<path d="M4 20l8-8"/><path d="M12 4h8v8h-8z"/>',
   rastreo: '<path d="M3 12h18M12 3v18" stroke-dasharray="2 2.5"/><path d="M9.5 9.5h5v5h-5z"/>',
   grosores: '<path d="M4 6h16" stroke-width="1"/><path d="M4 12h16" stroke-width="2.6"/><path d="M4 18.5h16" stroke-width="4.4"/>',
+  anotFinas: '<path d="M4 20L20 4" stroke-width="1"/><path d="M4 12.5L12.5 4" stroke-width="3.6" opacity=".35"/><path d="M11.5 20L20 11.5" stroke-width="3.6" opacity=".35"/>',
   lupa: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v4M12 13.5v4M6.5 12h4M13.5 12h4"/>',
   verPanel: '<path d="M17 5H7l6 7-6 7h10"/>',
   menu: '<path d="M8 10l4 4 4-4"/>',
@@ -85,7 +86,7 @@ export function crearHerramientas(v) {
   let sel = null, curso = null, cursor = null, gesto = null, turno = Promise.resolve();
   // Ayudas al dibujo, como en la barra de estado de un programa de CAD.
   let iman = leer("iman", true), tipos = leer("tipos", 15), orto = leer("orto", false), polar = leer("polar", true);
-  let paso = leer("paso", 45), rastreo = leer("rastreo", true), lupa = leer("lupa", matchMedia("(pointer: coarse)").matches);
+  let paso = leer("paso", 45), rastreo = leer("rastreo", true), anotFinas = leer("anotFinas", true), lupa = leer("lupa", matchMedia("(pointer: coarse)").matches);
   let mayus = false, alt = false, boli = false, rastro = [], adquiriendo = null;
   let detectando = new Map();
   const color = { medir: "#0b5cd5", contar: "#d3222a", dibujar: "#d3222a", resaltar: "#ffe600", detallar: "#f4c84a", tabla: "#0b5cd5" };
@@ -542,11 +543,17 @@ export function crearHerramientas(v) {
 
   // ---------- Dibujo ----------
 
-  /** De lejos, líneas y letra se agrandan lo justo para que se sigan viendo. */
-  function efectivos(a) {
+  /** De lejos, líneas y letra se agrandan lo justo para que se sigan viendo.
+   *  `fina`: de cerca tampoco engordan (líneas de 1,5 px y rótulos pequeños), para
+   *  no tapar el plano que se usa de referencia. Solo en pantalla: el PDF guardado
+   *  lleva el grosor y la letra de verdad. */
+  function efectivos(a, fina = anotFinas) {
     const z = v.cam.z;
     if (a.tipo === "tabla") return { w: a.grosor, tam: a.tam, min: 0 }; // es parte del plano: se ve a su tamaño
-    return { w: Math.max(a.grosor, (a.tipo === "marcador" ? 4 : 1.5) / z), tam: Math.max(a.tam, (a.tipo === "conteo" ? 13 : 12) / z), min: 34 / z };
+    const r = { w: Math.max(a.grosor, (a.tipo === "marcador" ? 4 : 1.5) / z), tam: Math.max(a.tam, (a.tipo === "conteo" ? 13 : 12) / z), min: 34 / z };
+    if (fina && a.tipo !== "marcador") r.w = 1.5 / z;
+    if (fina && a.tipo !== "texto") r.tam = Math.min(r.tam, (a.tipo === "conteo" ? 16 : 15) / z);
+    return r;
   }
 
   /** Número de orden de cada elemento contado dentro de su grupo. */
@@ -580,9 +587,11 @@ export function crearHerramientas(v) {
     return c;
   }
 
-  function pintarUna(ctx, a, num) {
+  function pintarUna(ctx, a, num, fina = anotFinas) {
     const g = v.giro(a.pag), z = v.cam.z * v.dpr, S = (x, y) => v.aPantalla(a.pag, [x, y]);
-    for (const t of trazos(a, { giro: g, num, ...efectivos(a), tabla: a.tipo === "tabla" ? datosTabla(a) : undefined })) {
+    // Finas, los rellenos y el fondo de los rótulos dejan ver el plano de debajo.
+    const veo = fina && a.tipo !== "tabla" ? (a.tipo === "conteo" ? 0.8 : 0.55) : 1;
+    for (const t of trazos(a, { giro: g, num, ...efectivos(a, fina), tabla: a.tipo === "tabla" ? datosTabla(a) : undefined })) {
       ctx.save();
       if (t.t === "Z") {
         const caja = trazar(ctx, t.d, S), [zx, zy] = S(...t.de), [cx, cy] = S(...t.a), d = v.dpr;
@@ -596,8 +605,9 @@ export function crearHerramientas(v) {
         if (t.mult) ctx.globalCompositeOperation = "multiply";
         ctx.globalAlpha = t.alfa;
         ctx.lineCap = ctx.lineJoin = "round";
-        if (t.relleno) { ctx.fillStyle = t.relleno; ctx.fill(); }
+        if (t.relleno) { ctx.fillStyle = t.relleno; if (!t.mult) ctx.globalAlpha = t.alfa * veo; ctx.fill(); }
         if (t.trazo) {
+          ctx.globalAlpha = t.alfa * (veo < 1 ? 0.85 : 1);
           ctx.strokeStyle = t.trazo;
           ctx.lineWidth = t.w * z;
           if (t.dash) ctx.setLineDash(t.dash.map((d) => d * z));
@@ -609,7 +619,7 @@ export function crearHerramientas(v) {
         ctx.rotate(-(t.ang - g));
         ctx.font = `${s}px Helvetica, Arial, "Liberation Sans", sans-serif`;
         const w = ctx.measureText(t.texto).width, x = (-w * t.al) / 2;
-        if (t.fondo) { ctx.fillStyle = "#ffffff"; ctx.fillRect(x - s * 0.18, -s * 0.85, w + s * 0.36, s * 1.1); }
+        if (t.fondo) { ctx.globalAlpha = veo; ctx.fillStyle = "#ffffff"; ctx.fillRect(x - s * 0.18, -s * 0.85, w + s * 0.36, s * 1.1); ctx.globalAlpha = 1; }
         ctx.fillStyle = t.color;
         ctx.fillText(t.texto, x, 0);
       }
@@ -628,7 +638,8 @@ export function crearHerramientas(v) {
     if (!curso) return;
     const pts = !curso.libre && cursor?.pag === curso.pag ? [...curso.pts, cursor.pt] : curso.pts;
     if (pts.length < 2 && !curso.libre) return;
-    pintarUna(ctx, curso.tipo === "detalle" ? colocar({ ...curso, pts }) : { ...curso, pts });
+    // Lo que se está dibujando, siempre fino: hay que ver bien el plano para seguirlo.
+    pintarUna(ctx, curso.tipo === "detalle" ? colocar({ ...curso, pts }) : { ...curso, pts }, undefined, true);
   }
 
   function pintar(ctx) {
@@ -1156,17 +1167,18 @@ export function crearHerramientas(v) {
   $("opciones").addEventListener("wheel", (e) => { if (!e.ctrlKey) $("opciones").scrollLeft += e.deltaY; }, { passive: true });
   // ---------- Barra de estado (abajo, con iconos como en CAD) ----------
 
-  const NOMBRES = { iman: "Referencia a objetos", orto: "Orto", polar: "Rastreo polar", rastreo: "Rastreo de referencias", lupa: "Ampliador del cursor" };
-  const estados = { iman: () => iman, orto: () => orto, polar: () => polar, rastreo: () => rastreo, lupa: () => lupa };
+  const NOMBRES = { iman: "Referencia a objetos", orto: "Orto", polar: "Rastreo polar", rastreo: "Rastreo de referencias", anotFinas: "Anotaciones finas", lupa: "Ampliador del cursor" };
+  const estados = { iman: () => iman, orto: () => orto, polar: () => polar, rastreo: () => rastreo, anotFinas: () => anotFinas, lupa: () => lupa };
   function conmutar(n) {
     const si = !estados[n]();
     if (n === "iman") iman = si;
     if (n === "rastreo") { rastreo = si; rastro = []; }
     if (n === "lupa") lupa = si;
+    if (n === "anotFinas") { anotFinas = si; v.redibujar(); }
     // Orto y polar no van juntos, como en CAD.
     if (n === "orto") { orto = si; if (si) polar = false; }
     if (n === "polar") { polar = si; if (si) orto = false; }
-    for (const k of ["iman", "orto", "polar", "rastreo", "lupa"]) anotar(k, estados[k]());
+    for (const k of Object.keys(NOMBRES)) anotar(k, estados[k]());
     v.avisar(`${NOMBRES[n]}: ${si ? "activado" : "desactivado"}`, 1500);
     refrescar();
   }
