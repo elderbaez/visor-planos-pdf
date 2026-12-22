@@ -163,6 +163,54 @@ export function tablaDe(a, { filas = [], sub = "" } = {}, giro = 0) {
   return { t, h, h1, pad, mu, x2, x3, W, H, titulo, Q, esquinas: [Q(0, 0), Q(W, 0), Q(W, H), Q(0, H)] };
 }
 
+/** Nota de texto con cuadro (borde, fondo, ancho y alineación). Las de antes
+ *  (sin `alin`) eran renglones sueltos con fondo blanco. */
+export const esCaja = (a) => a.tipo === "texto" && a.alin != null;
+/** Con ancho fijo: el texto se corta en renglones a ese ancho. */
+export const cajaFija = (a) => esCaja(a) && !a.auto && a.pts.length > 1;
+
+/** Corta un párrafo en renglones que quepan en `w` (por palabras; una palabra
+ *  más larga que el renglón, por letras). */
+function cortar(s, w, tam) {
+  const r = [];
+  let l = "";
+  for (const p of s.split(/(\s+)/)) {
+    if (/^\s*$/.test(p) || ancho(l + p, tam) <= w) { l += p; continue; }
+    if (l.trim()) { r.push(l.trimEnd()); l = ""; }
+    for (const ch of p) {
+      if (l && ancho(l + ch, tam) > w) { r.push(l); l = ""; }
+      l += ch;
+    }
+  }
+  r.push(l.trimEnd());
+  return r;
+}
+
+/** Medidas del cuadro de una nota. `a.pts[0]` es una esquina y `a.pts[1]`, si
+ *  tiene ancho fijo, la opuesta; `a.giro`, cómo se veía la hoja al ponerla (el
+ *  cuadro gira con la hoja, como una anotación de verdad). `Q(x, y)` pasa del
+ *  cuadro (x a la derecha, y hacia abajo, en puntos) a la hoja. */
+export function cajaTexto(a, tam = a.tam, giro = a.giro ?? 0) {
+  const co = Math.cos(giro), si = Math.sin(giro), p0 = a.pts[0];
+  const pad = tam * 0.4 + (a.borde ? a.grosor / 2 : 0), alto = tam * 1.25;
+  let ox = 0, oy = 0, W, Hmin = 0, lineas;
+  const parrafos = String(a.texto ?? "").split("\n");
+  if (cajaFija(a)) {
+    const dx = a.pts[1][0] - p0[0], dy = a.pts[1][1] - p0[1], x = co * dx + si * dy, y = si * dx - co * dy;
+    ox = Math.min(0, x); oy = Math.min(0, y);
+    W = Math.max(Math.abs(x), tam * 2 + pad * 2);
+    Hmin = Math.abs(y);
+    lineas = parrafos.flatMap((s) => cortar(s, W - pad * 2, tam));
+  } else {
+    lineas = parrafos;
+    W = Math.max(tam, ...lineas.map((s) => ancho(s, tam))) + pad * 2;
+  }
+  const H = Math.max(Hmin, (lineas.length - 1) * alto + tam * 1.15 + pad * 2);
+  const Q = (x, y) => [p0[0] + co * (x + ox) + si * (y + oy), p0[1] + si * (x + ox) - co * (y + oy)];
+  const al = a.alin ?? 0, xt = al === 1 ? W / 2 : al === 2 ? W - pad : pad;
+  return { W, H, pad, Q, lineas: lineas.map((s, i) => ({ s, x: xt, y: pad + tam * 0.9 + i * alto })), esquinas: [Q(0, 0), Q(W, 0), Q(W, H), Q(0, H)] };
+}
+
 /** Trazados y textos de una anotación. `giro` = giro de la hoja en radianes;
  *  `w`, `tam` = grosor y letra efectivos; `min` = tramo más corto con rótulo;
  *  `num` = número de orden de un conteo. */
@@ -315,6 +363,13 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       break;
     }
     case "texto": {
+      if (esCaja(a)) {
+        const ang = a.giro ?? giro, g = cajaTexto(a, tam, ang), d = camino(g.esquinas, true);
+        if (a.fondo) P(d, { trazo: null, relleno: a.fondo, alfa: a.opac ?? 1 });
+        if (a.borde) P(d, { trazo: a.borde });
+        for (const l of g.lineas) texto(...g.Q(l.x, l.y), ang, l.s, { al: a.alin, fondo: false });
+        break;
+      }
       const u = arriba(giro);
       a.texto.split("\n").forEach((s, i) => {
         const k = tam * (0.9 + i * 1.25);

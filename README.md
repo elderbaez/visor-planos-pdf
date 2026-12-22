@@ -17,6 +17,9 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Contar** elementos por grupos, con totales y exportación a Excel (CSV).
 - **Dibujar** líneas, rectángulos, círculos, flechas, texto y a mano alzada, marcando puntos o escribiendo medidas
   como en CAD: `3,5`, `3,5<45` (ángulo), `4x3` (en cada eje).
+- **Notas de texto con cuadro**: con un toque el cuadro toma el ancho del texto; arrastrando se le da un ancho fijo y
+  el texto se corta en renglones. Se elige letra, alineación, color, borde (color y grosor) y fondo (color y
+  opacidad); la esquina de abajo a la derecha estira el cuadro. Doble clic (o «Editar texto») para cambiarlo.
 - **Resaltar** a mano o por zonas.
 - **Lupa de detalle**: amplía una zona del plano en un recuadro (×2 a ×8, rectangular o circular, con guías) que se
   coloca donde se quiera. En el PDF guardado va en vector.
@@ -28,6 +31,11 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Tabla de totales** en la hoja, de esa hoja o de todo el documento; se actualiza sola y va en vector en el PDF.
 - **Guardar PDF** añade las anotaciones al final del archivo como anotaciones estándar; el original no se modifica.
   Mientras tanto se guardan solas en el navegador.
+
+**Instalable como aplicación** (PWA): en Edge o Chrome, el icono de instalar de la barra de direcciones (o «Instalar
+como aplicación» en la pantalla de inicio o en el menú «⋯»). Instalada, abre en su propia ventana, funciona sin
+conexión y Windows la ofrece en «Abrir con» para los PDF: con «Elegir otra aplicación» y «Usar siempre» queda como
+visor predeterminado. No pide permisos de administrador. En iPad y iPhone: Compartir → «Añadir a pantalla de inicio».
 
 Funciona en Chrome, Edge y Safari (iPadOS e iOS 15.4 o posterior). En el teléfono usa una sola copia del motor (también para medir y anotar) y
 las fotos enormes (ortofotos) se decodifican ya reducidas, para no agotar la memoria.

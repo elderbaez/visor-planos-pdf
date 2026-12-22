@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=21";
+import { PAPEL, PT_M, aSegmento, cajaFija, cajaTexto, centro, cota, dentro, dist, esCaja, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=22";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -19,7 +19,7 @@ const T = {
   circulo: { n: "Círculo", k: "o", clase: "dibujar", max: 2, pista: "Marca centro y borde, o escribe el radio." },
   flecha: { n: "Flecha", k: "f", clase: "dibujar", max: 2, pista: "Marca el origen y la punta." },
   lapiz: { n: "Lápiz", k: "b", clase: "dibujar", libre: true, pista: "Dibuja a mano alzada." },
-  texto: { n: "Texto", k: "t", clase: "dibujar", max: 1, pista: "Toca donde quieras escribir." },
+  texto: { n: "Texto", k: "t", clase: "dibujar", max: 2, pista: "Toca donde quieras escribir, o arrastra para darle ancho al cuadro." },
   marcador: { n: "Marcador fluorescente", k: "h", clase: "resaltar", libre: true, pista: "Pasa el marcador por encima." },
   resalte: { n: "Resaltar una zona", k: "x", clase: "resaltar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona." },
   detalle: { n: "Lupa de detalle", k: "z", clase: "detallar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona que quieres ampliar." },
@@ -49,6 +49,10 @@ const ICONOS = {
   iman: '<path d="M4 20l8-8"/><path d="M12 4h8v8h-8z"/>',
   rastreo: '<path d="M3 12h18M12 3v18" stroke-dasharray="2 2.5"/><path d="M9.5 9.5h5v5h-5z"/>',
   grosores: '<path d="M4 6h16" stroke-width="1"/><path d="M4 12h16" stroke-width="2.6"/><path d="M4 18.5h16" stroke-width="4.4"/>',
+  instalar: '<path d="M12 4v10M8 10l4 4 4-4"/><rect x="4" y="16.5" width="16" height="3.5" rx="1"/>',
+  alin0: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+  alin1: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+  alin2: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
   seltexto: '<path d="M9 4h6M9 20h6M12 4v16"/><path d="M4 9h3M4 15h3M17 9h3M17 15h3" opacity=".45"/>',
   lateral: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/>',
   girarDer: '<path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.2 4.3v4.2H15"/>',
@@ -103,6 +107,8 @@ export function crearHerramientas(v) {
   let grosor = 1, grosorDetalle = 2, tam = 9, anchoMarca = 12, cotas = true, grupo = "", grupoConteo = "Elemento";
   let imprimiendo = false;
   let aumento = 3, forma = "rect", conGuias = true, tamTabla = null, alcance = "hoja";
+  // Estilo de las notas de texto nuevas: el último que se usó.
+  let estilo = { alin: 0, borde: null, grosor: 1, fondo: "#ffffff", opac: 1, ...leer("estiloTexto", {}) };
   // Medidas tipo (como el Tool Chest de Bluebeam): sirven para todos los PDF.
   let catalogo = leer("catalogo", []);
 
@@ -252,6 +258,7 @@ export function crearHerramientas(v) {
     if (herr === "marcador") a.grosor = anchoMarca;
     if (herr === "detalle") Object.assign(a, { grosor: grosorDetalle, aumento, forma, guias: conGuias });
     if (herr === "tabla") Object.assign(a, { tam: tamTabla ?? tamDeTabla(p), alcance, grosor: 1 });
+    if (herr === "texto") Object.assign(a, { texto: "", alin: estilo.alin, borde: estilo.borde, grosor: estilo.grosor, fondo: estilo.fondo, opac: estilo.opac, giro: v.giro(p) });
     if (k === "medir" || k === "dibujar") a.escala = escalaDe(p);
     if (k === "medir") a.grupo = grupo;
     if (herr === "conteo") a.grupo = grupoConteo;
@@ -271,7 +278,11 @@ export function crearHerramientas(v) {
     rastro = [];
     if (a.pts.length > 1 && recorrido(a.pts) * v.cam.z < 3) return refrescar(); // toque sin querer
     if (a.tipo === "calibrar") { elegir("mano"); return abrirEscala(a); }
-    if (a.tipo === "texto") return escribir(a);
+    if (a.tipo === "texto") {
+      // Arrastrando, el cuadro tiene ancho fijo; con un toque, el del texto.
+      if (a.pts.length > 1) { const g = cajaTexto({ ...a, auto: false }); a.pts = [g.esquinas[0], g.esquinas[2]]; a.auto = false; } else a.auto = true;
+      return escribir(a);
+    }
     if (a.tipo === "detalle" || a.tipo === "tabla") {
       // Queda elegida para colocarla (como la lupa del generador de reportes).
       const b = { ...(a.tipo === "detalle" ? colocar(a) : a), id: id++ };
@@ -283,16 +294,83 @@ export function crearHerramientas(v) {
     poner([...lista, a]);
   }
 
+  // ---------- Notas de texto: texto, letra, alineación, borde, fondo y ancho ----------
+
+  const FONDOS = [null, "#ffffff", "#fff6b8", "#dcecff", "#e2f5e4", "#fde2e2", ...COLORES.slice(0, 4)];
+  let nota = null; // estilo que se está eligiendo en el diálogo
+  const hexA = (h, o) => `rgb(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(" ")} / ${o})`;
+
+  function muestraNota() {
+    const e = nota, m = $("muestraNota");
+    m.textContent = $("textoNota").value || "Texto de ejemplo";
+    m.style.color = e.color;
+    m.style.textAlign = ["left", "center", "right"][e.alin];
+    m.style.border = e.borde ? `${Math.min(6, Math.max(1, e.grosor * 1.5))}px solid ${e.borde}` : "1px dashed #9aa3ad";
+    m.style.background = e.fondo ? hexA(e.fondo, e.opac) : "transparent";
+    m.classList.toggle("ajustada", e.auto);
+    for (const [id, k] of [["colorNota", "color"], ["bordeNota", "borde"], ["fondoNota", "fondo"]]) {
+      for (const b of $(id).children) b.setAttribute("aria-pressed", String((b.dataset.c || null) === e[k]));
+    }
+    for (const b of $("alinNota").children) b.setAttribute("aria-pressed", String(+b.dataset.al === e.alin));
+    $("grosorNota").disabled = !e.borde;
+    $("opacNota").disabled = !e.fondo;
+  }
+
+  function muestras(id, colores, k, ninguno) {
+    for (const c of colores) {
+      const b = boton("", () => { nota[k] = c; muestraNota(); });
+      b.className = c ? "color" : "color ninguno";
+      b.dataset.c = c ?? "";
+      if (c) b.style.background = c;
+      b.setAttribute("aria-label", c ? "Color " + c : ninguno);
+      b.title = c ? "" : ninguno;
+      $(id).append(b);
+    }
+  }
+  muestras("colorNota", COLORES, "color");
+  muestras("bordeNota", [null, ...COLORES], "borde", "Sin borde");
+  muestras("fondoNota", FONDOS, "fondo", "Sin fondo");
+  for (const b of $("alinNota").children) { b.innerHTML = icono("alin" + b.dataset.al); b.onclick = () => { nota.alin = +b.dataset.al; muestraNota(); }; }
+  $("tamNota").innerHTML = $("tamTexto").innerHTML;
+  $("tamNota").onchange = (e) => { nota.tam = +e.target.value; };
+  $("grosorNota").onchange = (e) => { nota.grosor = +e.target.value; muestraNota(); };
+  $("opacNota").onchange = (e) => { nota.opac = +e.target.value; muestraNota(); };
+  $("autoNota").onchange = (e) => { nota.auto = e.target.checked; muestraNota(); };
+  $("textoNota").addEventListener("input", muestraNota);
+
   function escribir(a, existe = false) {
-    const d = $("dlgTexto");
+    const d = $("dlgTexto"), caja = esCaja(a);
+    // Las notas de antes (renglones con fondo blanco) pasan a ser un cuadro.
+    nota = {
+      tam: a.tam, color: a.color, alin: caja ? a.alin : 0, borde: caja ? a.borde : null, grosor: caja ? a.grosor : estilo.grosor,
+      fondo: caja ? a.fondo : "#ffffff", opac: caja ? a.opac ?? 1 : 1, auto: !cajaFija(a),
+    };
     $("textoNota").value = a.texto ?? "";
+    $("tamNota").value = String(nota.tam);
+    $("grosorNota").value = String(nota.grosor);
+    $("opacNota").value = String(nota.opac);
+    $("autoNota").checked = nota.auto;
+    d.querySelector(".principal").textContent = existe ? "Aplicar" : "Poner";
+    muestraNota();
     d.returnValue = "no";
     d.showModal();
     d.addEventListener("close", () => {
-      const t = $("textoNota").value.trimEnd();
+      const t = $("textoNota").value.trimEnd(), e = nota;
       if (d.returnValue !== "si" || !t.trim()) return;
-      if (existe) sustituir({ ...a, texto: t });
-      else poner([...lista, { ...a, id: id++, texto: t }]);
+      estilo = { alin: e.alin, borde: e.borde, grosor: e.grosor, fondo: e.fondo, opac: e.opac };
+      anotar("estiloTexto", estilo);
+      tam = e.tam;
+      color.dibujar = e.color;
+      let b = { ...a, texto: t, tam: e.tam, color: e.color, alin: e.alin, borde: e.borde, grosor: e.grosor, fondo: e.fondo, opac: e.opac, giro: a.giro ?? v.giro(a.pag) };
+      if (e.auto) b = { ...b, auto: true, pts: [b.pts[0]] };
+      else if (cajaFija(b)) b.auto = false;
+      else {
+        // Pasa a ancho fijo con el ancho que tiene ahora.
+        const g = cajaTexto({ ...b, auto: true });
+        b = { ...b, auto: false, pts: [g.esquinas[0], g.esquinas[2]] };
+      }
+      if (existe) sustituir(b);
+      else poner([...lista, { ...b, id: id++ }]);
     }, { once: true });
   }
 
@@ -475,12 +553,14 @@ export function crearHerramientas(v) {
     if (!a) return;
     if (!g.movido) { g.movido = true; pasado.push(lista); futuro = []; }
     let pts;
-    if (g.vertice != null) pts = g.antes.pts.map((q, i) => (i === g.vertice ? c.pt : q));
+    if (g.vertice != null && esCaja(a)) pts = [g.antes.pts[0], c.pt];
+    else if (g.vertice != null) pts = g.antes.pts.map((q, i) => (i === g.vertice ? c.pt : q));
     else {
       const q = v.aHoja(c.x, c.y, g.pag).pt, dx = q[0] - g.desde[0], dy = q[1] - g.desde[1];
       pts = g.antes.pts.map((o) => [o[0] + dx, o[1] + dy]);
     }
-    lista = lista.map((o) => (o === a ? (a.tipo === "detalle" ? sujetar({ ...a, pts }) : { ...a, pts }) : o));
+    const b = a.tipo === "detalle" ? sujetar({ ...a, pts }) : esCaja(a) && g.vertice != null ? { ...a, pts, auto: false } : { ...a, pts };
+    lista = lista.map((o) => (o === a ? b : o));
   }
 
   function arriba(e) {
@@ -506,6 +586,8 @@ export function crearHerramientas(v) {
       // Pulsar, arrastrar y soltar también vale como dos puntos.
       enCola(async () => { if (!curso) return; const c = await apuntar(x, y, false, 5000); if (c && curso) marcar(c); });
     }
+    // Nota de texto: con un toque (sin arrastrar) se escribe ya, con el ancho del texto.
+    if (herr === "texto") enCola(() => { if (curso?.tipo === "texto" && curso.pts.length === 1) acabar(curso); });
   }
 
   function cancelarGesto() {
@@ -518,12 +600,17 @@ export function crearHerramientas(v) {
 
   // ---------- Selección ----------
 
+  /** Puntos que se pueden arrastrar de la elegida. La nota con cuadro, solo la
+   *  esquina de abajo a la derecha: cambia el ancho (y el alto mínimo). */
+  const asas = (s) => esCaja(s) ? [null, cajaTexto(s, efectivos(s).tam, s.giro ?? v.giro(s.pag)).esquinas[2]]
+    : A_MANO.includes(s.tipo) ? [s.pts[0], s.pts[s.pts.length - 1]] : s.pts;
+
   function tocada(x, y, tactil) {
     const c = v.aHoja(x, y);
     if (!c) return null;
     const r = (tactil ? 20 : 8) / v.cam.z, s = elegida();
-    if (s && s.pag === c.pag && s.pts.length > 1 && !A_MANO.includes(s.tipo)) {
-      const i = s.pts.findIndex((q) => dist(q, c.pt) < r * 1.2);
+    if (s && s.pag === c.pag && (s.pts.length > 1 || esCaja(s)) && !A_MANO.includes(s.tipo)) {
+      const i = asas(s).findIndex((q) => q && dist(q, c.pt) < r * 1.2);
       if (i >= 0) return { a: s, vertice: i };
     }
     for (let i = lista.length - 1; i >= 0; i--) if (lista[i].pag === c.pag && cerca(lista[i], c.pt, r)) return { a: lista[i], vertice: null };
@@ -539,6 +626,10 @@ export function crearHerramientas(v) {
     if (a.tipo === "detalle") {
       const g = lupaDe(a), en = ([x0, y0, x1, y1]) => q[0] > x0 - r && q[0] < x1 + r && q[1] > y0 - r && q[1] < y1 + r;
       return en(g.zona) || en(g.caja);
+    }
+    if (esCaja(a)) {
+      const k = cajaTexto(a, tm, a.giro ?? v.giro(a.pag)).esquinas;
+      return dentro(k, q) || k.some((e, i) => aSegmento(q, e, k[(i + 1) % 4]) < r);
     }
     if (a.tipo === "texto") {
       const g = v.giro(a.pag), dx = q[0] - p[0][0], dy = q[1] - p[0][1], L = a.texto.split("\n");
@@ -562,6 +653,9 @@ export function crearHerramientas(v) {
   function efectivos(a, fina = anotFinas) {
     const z = v.cam.z;
     if (a.tipo === "tabla") return { w: a.grosor, tam: a.tam, min: 0 }; // es parte del plano: se ve a su tamaño
+    // Las notas con cuadro llevan el borde que se eligió (las finas no lo adelgazan);
+    // con ancho fijo, la letra va a su tamaño para que los renglones no cambien.
+    if (esCaja(a)) return { w: Math.max(a.grosor, 1 / z), tam: cajaFija(a) ? a.tam : Math.max(a.tam, 8 / z), min: 0 };
     const r = { w: Math.max(a.grosor, (a.tipo === "marcador" ? 4 : 1.5) / z), tam: Math.max(a.tam, (a.tipo === "conteo" ? 13 : 8) / z), min: 34 / z };
     if (fina && a.tipo !== "marcador") r.w = 1.5 / z;
     if (fina && a.tipo !== "texto") r.tam = Math.min(r.tam, (a.tipo === "conteo" ? 16 : 15) / z);
@@ -604,7 +698,7 @@ export function crearHerramientas(v) {
   function pintarUna(ctx, a, num, fina = anotFinas, velo = 1) {
     const g = v.giro(a.pag), z = v.cam.z * v.dpr, S = (x, y) => v.aPantalla(a.pag, [x, y]);
     // Finas, los rellenos y el fondo de los rótulos dejan ver el plano de debajo.
-    const veo = fina && a.tipo !== "tabla" ? (a.tipo === "conteo" ? 0.8 : 0.55) : 1;
+    const veo = fina && a.tipo !== "tabla" && !esCaja(a) ? (a.tipo === "conteo" ? 0.8 : 0.55) : 1;
     for (const t of trazos(a, { giro: g, num, ...efectivos(a, fina), tabla: a.tipo === "tabla" ? datosTabla(a) : undefined })) {
       ctx.save();
       if (t.t === "Z" && imprimiendo) { /* el recuadro ampliado necesita la vista */ } else if (t.t === "Z") {
@@ -662,7 +756,8 @@ export function crearHerramientas(v) {
     if (pts.length < 2 && !curso.libre) return;
     // Lo que se está dibujando, siempre fino y a media transparencia: hay que ver
     // bien el plano para seguirlo y pinchar sus puntos.
-    pintarUna(ctx, curso.tipo === "detalle" ? colocar({ ...curso, pts }) : { ...curso, pts }, undefined, true, curso.tipo === "detalle" ? 1 : 0.45);
+    const vista = curso.tipo === "detalle" ? colocar({ ...curso, pts }) : curso.tipo === "texto" ? { ...curso, pts, auto: false, borde: curso.borde ?? "#7b8794" } : { ...curso, pts };
+    pintarUna(ctx, vista, undefined, true, curso.tipo === "detalle" ? 1 : 0.45);
   }
 
   function pintar(ctx) {
@@ -674,7 +769,8 @@ export function crearHerramientas(v) {
       ctx.lineWidth = 2 * d;
       ctx.strokeStyle = "#0b5cd5";
       ctx.fillStyle = "#ffffff";
-      for (const [i, q] of (A_MANO.includes(s.tipo) ? [s.pts[0], s.pts[s.pts.length - 1]] : s.pts).entries()) {
+      for (const [i, q] of asas(s).entries()) {
+        if (!q) continue;
         const [x, y] = v.aPantalla(s.pag, q);
         ctx.beginPath();
         // El recuadro de la lupa se mueve con su punto amarillo.

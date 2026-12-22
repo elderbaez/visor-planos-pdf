@@ -3,11 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:; manifest-src 'self'">
 <title>Visor de planos PDF</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="estilos.css?v=21">
-<script src="arranque.js?v=21"></script>
+<link rel="icon" href="iconos/icono-32.png" type="image/png">
+<link rel="apple-touch-icon" href="iconos/icono-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="estilos.css?v=22">
+<script src="arranque.js?v=22"></script>
 </head>
 <body>
 <header id="barra">
@@ -86,6 +90,7 @@
     <section id="inicio">
       <h1>Arrastra aquí un PDF</h1>
       <p>o usa el botón Abrir. El archivo se procesa en tu equipo y no se envía a ningún sitio.</p>
+      <button id="instalar" hidden>Instalar como aplicación</button>
     </section>
     <p id="aviso" role="status" hidden></p>
     <button id="copiar" hidden></button>
@@ -134,6 +139,14 @@
   <form method="dialog">
     <label for="textoNota">Texto</label>
     <textarea id="textoNota" rows="4"></textarea>
+    <div id="estiloNota">
+      <div class="fila"><span class="rotulo">Letra</span><select id="tamNota" aria-label="Tamaño de letra"></select><span id="alinNota" class="segmentos" role="group" aria-label="Alineación"><button type="button" data-al="0" title="A la izquierda" aria-label="A la izquierda"></button><button type="button" data-al="1" title="Centrado" aria-label="Centrado"></button><button type="button" data-al="2" title="A la derecha" aria-label="A la derecha"></button></span></div>
+      <div class="fila"><span class="rotulo">Color</span><div id="colorNota" class="colores"></div></div>
+      <div class="fila"><span class="rotulo">Borde</span><div id="bordeNota" class="colores"></div><select id="grosorNota" aria-label="Grosor del borde"><option value="0.25">0,25 pt</option><option value="0.5">0,5 pt</option><option value="1">1 pt</option><option value="2">2 pt</option><option value="4">4 pt</option></select></div>
+      <div class="fila"><span class="rotulo">Fondo</span><div id="fondoNota" class="colores"></div><select id="opacNota" aria-label="Opacidad del fondo"><option value="1">Opaco</option><option value="0.75">75 %</option><option value="0.5">50 %</option><option value="0.25">25 %</option></select></div>
+      <label class="fila"><input id="autoNota" type="checkbox"> <span>Ancho según el texto</span></label>
+    </div>
+    <div class="papel" aria-hidden="true"><div id="muestraNota"></div></div>
     <div class="acciones"><button value="no" formnovalidate>Cancelar</button><button value="si" class="principal">Poner</button></div>
   </form>
 </dialog>
@@ -175,6 +188,6 @@
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>

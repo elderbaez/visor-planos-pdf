@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=21";
-import { crearBuscador } from "./buscar.js?v=21";
-import { crearExtras } from "./extras.js?v=21";
+import { crearHerramientas } from "./herramientas.js?v=22";
+import { crearBuscador } from "./buscar.js?v=22";
+import { crearExtras } from "./extras.js?v=22";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=21";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=22";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=21", { type: "module" });
+  const w = new Worker("worker.js?v=22", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -597,6 +597,8 @@ function deVista(p, u, v) {
 }
 
 const api = {
+  instalable: () => !!instalacion,
+  instalar: () => instalar(),
   lienzo, avisar, geo, enVista, deVista, origen, visibles, pintarHojas,
   redibujar: pedirDibujo,
   pagina: paginaActual,
@@ -672,6 +674,28 @@ new ResizeObserver(medir).observe($("vista"));
 // ---------- Entrada ----------
 
 const elegir = () => $("archivo").click();
+
+// ---------- Aplicación instalada ----------
+// Funciona sin conexión y, instalada desde Edge o Chrome, Windows la ofrece en
+// «Abrir con» para los PDF (y se puede poner como visor predeterminado).
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("Sin copia para trabajar sin conexión:", e));
+if ("launchQueue" in window) {
+  launchQueue.setConsumer(async ({ files }) => {
+    if (!files?.length) return;
+    abrirArchivo(await files[0].getFile());
+  });
+}
+let instalacion = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); instalacion = e; $("instalar").hidden = false; });
+addEventListener("appinstalled", () => { instalacion = null; $("instalar").hidden = true; });
+async function instalar() {
+  if (!instalacion) return;
+  const e = instalacion;
+  instalacion = null;
+  $("instalar").hidden = true;
+  await e.prompt();
+}
+$("instalar").onclick = instalar;
 $("abrir").onclick = elegir;
 $("archivo").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) abrirArchivo(f); };
 addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("soltar"); });

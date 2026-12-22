@@ -344,6 +344,7 @@ export function crearExtras(v) {
     ["Guardar la hoja como imagen", false, guardarHoja, true, "imagen"],
     ["Guardar lo que se ve como imagen", false, guardarVista, true, "vista"],
     v.comparando ? ["Dejar de comparar", false, dejarDeComparar, true, "comparar"] : ["Comparar con otra revisión…", false, () => $("archivoComparar").click(), true, "comparar"],
+    ...(v.instalable() ? [["Instalar como aplicación", false, () => v.instalar(), true, "instalar"]] : []),
   ]);
   $("girar").onclick = () => girar(90);
   $("imprimir").onclick = imprimir;
