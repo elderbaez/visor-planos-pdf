@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=25";
-import { crearBuscador } from "./buscar.js?v=25";
-import { crearExtras } from "./extras.js?v=25";
+import { crearHerramientas } from "./herramientas.js?v=26";
+import { crearBuscador } from "./buscar.js?v=26";
+import { crearExtras } from "./extras.js?v=26";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=25";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=26";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=25", { type: "module" });
+  const w = new Worker("worker.js?v=26", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -599,6 +599,7 @@ function deVista(p, u, v) {
 const api = {
   instalable: () => !!instalacion,
   instalar: () => instalar(),
+  verAtajos: () => verAtajos(),
   zoomEn: (z, x, y) => zoomEn(z, x, y),
   mover: (dx, dy) => mover(dx, dy),
   lienzo, avisar, geo, enVista, deVista, origen, visibles, pintarHojas,
@@ -727,6 +728,7 @@ function ponerRueda(si, callado = false) {
   b.hidden = TABLETA && !hayRaton;
   b.setAttribute("aria-pressed", String(si));
   b.title = si ? "La rueda del ratón amplía, como en CAD (pulsa para que desplace). Arrastra con el botón central para moverte." : "La rueda del ratón desplaza; Ctrl+rueda amplía (pulsa para que amplíe, como en CAD)";
+  b.title += " (Mayús+R)";
   if (!callado) avisar(si ? "La rueda amplía; arrastra con el botón central para desplazarte." : "La rueda desplaza; Ctrl+rueda amplía.", 3000);
 }
 ponerRueda(ruedaAmplia, true);
@@ -877,6 +879,7 @@ addEventListener("keydown", (e) => {
   if (!doc || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
   if (e.key === " " && herr.activa && e.target === lienzo) { e.preventDefault(); espacio = true; return; }
   if (herr.tecla(e)) return e.preventDefault();
+  if (atajo(e)) return e.preventDefault();
   if (c && !["+", "-", "=", "0"].includes(e.key)) return;
   const enBoton = e.target.tagName === "BUTTON";
   const f = {
@@ -892,4 +895,98 @@ addEventListener("keydown", (e) => {
   if (f) { e.preventDefault(); f(); }
 });
 addEventListener("keyup", (e) => { if (e.key === " ") espacio = false; });
+
+// ---------- Atajos de teclado ----------
+
+// Tecla (con «⇧» si va con Mayús) → botón que pulsa. Las letras sueltas que no están
+// aquí eligen herramienta (herramientas.js).
+const ATAJOS = {
+  g: "girar", w: "grosores", m: "verPanel",
+  "⇧h": "verLateral", "⇧i": "guardarImagen", "⇧v": "comparar", "⇧e": "escala", "⇧w": "anotFinas",
+  "⇧r": "rueda", "⇧z": "lupa", "⇧c": "cotas", "⇧d": "desfase",
+};
+function atajo(e) {
+  const c = e.ctrlKey || e.metaKey;
+  if (e.key === "?" || e.key === "F1") { verAtajos(); return true; }
+  if (c && !e.shiftKey && e.key === "ArrowUp") { irA(Math.max(0, paginaActual() - 1)); return true; }
+  if (c && !e.shiftKey && e.key === "ArrowDown") { irA(Math.min(doc.n - 1, paginaActual() + 1)); return true; }
+  if (c || e.altKey || e.key.length !== 1) return false;
+  const k = (e.shiftKey ? "⇧" : "") + e.key.toLowerCase();
+  if (k === "⇧g") { extras.girar(-90); return true; }
+  const b = $(ATAJOS[k] ?? "");
+  // Solo si el botón está a mano: no en un panel o una barra de opciones escondidos.
+  if (!b || b.disabled || b.closest("[hidden]")) return false;
+  b.click();
+  return true;
+}
+/** Lista de atajos, en un diálogo (tecla ? o F1, o el menú «⋯»). */
+function verAtajos() {
+  const grupos = [
+    ["Archivo", [["Abrir un PDF", "Ctrl+O"], ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
+    ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
+    ["Herramientas", herr.atajos()],
+    ["Al dibujar", [["Terminar", "Intro"], ["Cancelar o soltar", "Esc"], ["Quitar el último punto", "Retroceso / U"], ["Cerrar la figura", "C"], ["Medida escrita", "3,5 · 3,5<45 · 4x3"], ["Solo horizontal o vertical (mantener)", "Mayús"], ["Sin imán (mantener)", "Alt"], ["Medidas de cada tramo", "Mayús+C"], ["Cota desplazada", "Mayús+D"], ["Deshacer / rehacer", "Ctrl+Z / Ctrl+Y"], ["Borrar lo seleccionado", "Supr"], ["Editar el texto seleccionado", "Intro"]]],
+    ["Ayudas al dibujo", [["Referencia a objetos", "F3"], ["Orto", "F8"], ["Rastreo polar", "F10"], ["Rastreo de referencias", "F11"], ["Escala de la hoja", "Mayús+E"], ["Mostrar grosor de línea", "W"], ["Anotaciones finas", "Mayús+W"], ["Ampliador del cursor", "Mayús+Z"], ["La rueda amplía", "Mayús+R"], ["Esta lista", "?"]]],
+  ];
+  const kbd = (t) => t.split(/( \/ | · )/).flatMap((p) => (/^( \/ | · )$/.test(p) ? [document.createTextNode(p)] : p.split(/(?<=\S)\+(?=\S)/).flatMap((q, i) => [...(i ? [document.createTextNode("+")] : []), Object.assign(document.createElement("kbd"), { textContent: q })])));
+  $("listaAtajos").replaceChildren(...grupos.map(([t, filas]) => {
+    const s = document.createElement("section"), h = document.createElement("h3"), dl = document.createElement("dl");
+    h.textContent = t;
+    for (const [n, k] of filas) {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = n;
+      dd.append(...kbd(k));
+      dl.append(dt, dd);
+    }
+    s.append(h, dl);
+    return s;
+  }));
+  if (!$("dlgAtajos").open) $("dlgAtajos").showModal();
+}
+
+// ---------- Rótulos emergentes ----------
+
+// En lugar del rótulo del navegador (tardío y sin formato): el nombre y, aparte, su atajo.
+const tip = Object.assign(document.createElement("div"), { id: "tip", hidden: true });
+tip.setAttribute("role", "tooltip");
+document.body.append(tip);
+let tipDe = null, tipReloj = 0;
+function quitarTip() {
+  clearTimeout(tipReloj);
+  tip.hidden = true;
+  if (tipDe && !tipDe.title) tipDe.title = tipDe.dataset.tip;
+  tipDe = null;
+}
+addEventListener("pointerover", (e) => {
+  const b = e.pointerType === "mouse" ? e.target.closest?.("button[title], label[title], button[data-tip]") : null;
+  if (b === tipDe) return;
+  quitarTip();
+  if (!b?.title) return;
+  tipDe = b;
+  b.dataset.tip = b.title;
+  b.removeAttribute("title");
+  tipReloj = setTimeout(() => {
+    const m = b.dataset.tip.match(/^(.*?)\s*\(([^()]*)\)$/s), atajoDe = m && /^(Ctrl|Mayús|F\d|Supr|Esc|Intro|[A-Z0-9?+−-]\b)/.test(m[2]);
+    const t = document.createElement("span");
+    t.textContent = atajoDe ? m[1] : b.dataset.tip;
+    tip.replaceChildren(t);
+    if (atajoDe) {
+      const k = document.createElement("span");
+      k.className = "teclas";
+      k.textContent = m[2];
+      tip.append(k);
+    }
+    tip.hidden = false;
+    const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    // Junto al botón, hacia dentro de la pantalla: a la derecha de la barra de herramientas,
+    // encima de la barra de abajo y debajo de las de arriba.
+    const lateral = b.closest("#herramientas") && !matchMedia("(max-width: 760px)").matches;
+    let x = lateral ? r.right + 8 : r.left + r.width / 2 - w / 2, y = lateral ? r.top + r.height / 2 - h / 2 : r.top > innerHeight / 2 ? r.top - h - 8 : r.bottom + 8;
+    tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + "px";
+    tip.style.top = Math.max(6, Math.min(innerHeight - h - 6, y)) + "px";
+  }, 450);
+});
+addEventListener("pointerdown", quitarTip, true);
+addEventListener("keydown", quitarTip, true);
+addEventListener("blur", quitarTip);
 addEventListener("blur", () => { espacio = false; });

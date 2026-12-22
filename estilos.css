@@ -8,6 +8,11 @@
   --acento: #0b5f6e;
   --sobre: #ffffff;
   --aviso: #9a4b00;
+  /* Estados compartidos: al pasar por encima y botón activo (tinte del acento). */
+  --encima: color-mix(in srgb, var(--texto) 8%, transparent);
+  --activo: color-mix(in srgb, var(--acento) 15%, transparent);
+  --tip: #1f2427;
+  --tip-texto: #f3f5f6;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -19,9 +24,13 @@
     --acento: #5cc2d3;
     --sobre: #10282d;
     --aviso: #f0b070;
+    --tip: #f3f5f6;
+    --tip-texto: #1f2427;
   }
 }
 * { box-sizing: border-box; }
+::selection { background: color-mix(in srgb, var(--acento) 28%, transparent); }
+#panel, #contenidoLateral, dialog { scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 /* Sin pellizco de la página entera (el plano tiene su propio zoom); los paneles siguen desplazándose. */
@@ -32,16 +41,18 @@ body { display: flex; flex-direction: column; font: 14px/1.4 "Segoe UI", system-
 #controles { display: flex; align-items: center; gap: 14px; }
 button svg { display: block; flex: none; }
 .ico { width: 34px; padding: 0; display: inline-grid; place-items: center; }
-#barra .ico { border-color: transparent; }
-#barra .ico:hover:not(:disabled) { border-color: var(--linea); }
+#barra .ico, #buscador .ico, #lateral .ico { border-color: transparent; }
+#barra .ico:hover:not(:disabled), #buscador .ico:hover, #lateral .ico:hover { background: var(--encima); }
+#barra .ico[aria-pressed="true"], #barra .ico[aria-pressed="true"]:hover:not(:disabled) { border-color: transparent; background: var(--activo); }
 #abrir, #guardar { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 9px; }
 #zoom { min-width: 64px; font-variant-numeric: tabular-nums; border-color: transparent; }
-#zoom:hover { border-color: var(--linea); }
+#zoom:hover { background: var(--encima); }
 .grupo { display: flex; align-items: center; gap: 4px; }
-button { font: inherit; color: inherit; min-height: 32px; min-width: 32px; padding: 4px 10px; border: 1px solid var(--linea); border-radius: 6px; background: transparent; cursor: pointer; white-space: nowrap; }
+button { font: inherit; color: inherit; min-height: 32px; min-width: 32px; padding: 4px 10px; border: 1px solid var(--linea); border-radius: 6px; background: transparent; cursor: pointer; white-space: nowrap; transition: background-color .12s, border-color .12s, color .12s; }
 button:hover { border-color: var(--suave); }
 button[aria-pressed="true"] { border-color: var(--acento); color: var(--acento); }
 .principal { background: var(--acento); border-color: var(--acento); color: var(--sobre); font-weight: 600; }
+.principal:hover { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 88%, var(--texto)); }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 #lienzo:focus-visible { outline: none; }
 input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--linea); border-radius: 6px; padding: 4px 8px; min-height: 32px; }
@@ -61,8 +72,9 @@ select { background: var(--barra); }
 #estado button { min-height: 30px; height: 30px; border-color: transparent; }
 #estado .icono { width: 34px; min-width: 34px; padding: 0; display: grid; place-items: center; color: var(--suave); }
 #estado .icono svg { width: 20px; height: 20px; }
-#estado button:hover { border-color: var(--linea); }
-#estado .icono[aria-pressed="true"] { color: var(--acento); background: color-mix(in srgb, var(--acento) 14%, transparent); }
+#estado button:hover { background: var(--encima); }
+#estado .icono[aria-pressed="true"] { color: var(--acento); background: var(--activo); }
+#estado .icono[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--acento) 22%, transparent); }
 #estado .doble { display: flex; }
 #estado .flecha { width: 16px; min-width: 16px; padding: 0; display: grid; place-items: center; color: var(--suave); }
 #estado .flecha svg { width: 14px; height: 14px; }
@@ -70,8 +82,8 @@ select { background: var(--barra); }
 #menu { position: fixed; z-index: 5; min-width: 200px; padding: 6px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
 #menu p { margin: 2px 8px 6px; color: var(--suave); font-size: 12px; }
 #menu button { display: block; width: 100%; text-align: left; border-color: transparent; padding-left: 30px; position: relative; }
-#menu button:hover { background: color-mix(in srgb, var(--acento) 10%, transparent); }
-#menu button[aria-checked="true"]::before { content: "✓"; position: absolute; left: 10px; color: var(--acento); font-weight: 700; }
+#menu button:hover { background: var(--encima); }
+#menu button[aria-checked="true"]::before { content: ""; position: absolute; left: 13px; top: 50%; width: 4px; height: 9px; margin-top: -6px; border: solid var(--acento); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .segmentos { display: inline-flex; }
 .segmentos button { width: 32px; padding: 0; display: grid; place-items: center; border-radius: 0; }
 .segmentos button:first-child { border-radius: 6px 0 0 6px; }
@@ -154,8 +166,9 @@ dialog .izquierda { margin-right: auto; }
 #herramientas { flex: none; width: 49px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; overflow-y: auto; background: var(--barra); border-right: 1px solid var(--linea); scrollbar-width: none; }
 #herramientas::-webkit-scrollbar { display: none; }
 #herramientas button { flex: none; width: 40px; height: 36px; padding: 0; display: grid; place-items: center; border-color: transparent; }
-#herramientas button:hover:not(:disabled) { border-color: var(--linea); }
-#herramientas button[aria-pressed="true"] { background: var(--acento); color: var(--sobre); }
+#herramientas button:hover:not(:disabled) { background: var(--encima); }
+#herramientas button[aria-pressed="true"], #herramientas button[aria-pressed="true"]:hover:not(:disabled) { background: var(--activo); color: var(--acento); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acento) 45%, transparent); }
+#herramientas svg { width: 22px; height: 22px; }
 #herramientas hr { flex: none; width: 24px; height: 1px; margin: 3px 0; border: 0; background: var(--linea); }
 #panel { flex: none; width: 264px; padding: 12px; overflow-y: auto; background: var(--barra); border-left: 1px solid var(--linea); }
 #panel h2, dialog h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
@@ -283,3 +296,20 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
 #menu button.conIcono { display: flex; align-items: center; gap: 10px; padding-left: 8px; }
 #menu button.conIcono svg { flex: none; width: 18px; height: 18px; color: var(--suave); }
 @media (max-width: 1180px) { #barra .extras { display: none; } }
+
+/* ---------- Rótulos emergentes y atajos ---------- */
+#tip { position: fixed; z-index: 40; display: flex; align-items: center; gap: 10px; max-width: min(340px, 90vw); padding: 6px 9px; border-radius: 6px; background: var(--tip); color: var(--tip-texto); font-size: 12.5px; line-height: 1.35; box-shadow: 0 4px 14px rgb(0 0 0 / .2); pointer-events: none; white-space: normal; }
+#tip[hidden] { display: none; }
+#tip .teclas { flex: none; padding: 1px 6px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--tip-texto) 35%, transparent); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .9; }
+kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--linea); border-bottom-width: 2px; border-radius: 5px; background: var(--fondo); color: var(--texto); font: 12px/1.5 "Segoe UI", system-ui, sans-serif; text-align: center; white-space: nowrap; }
+#dlgAtajos { width: min(1180px, 96vw); max-height: 92vh; padding: 18px 22px; }
+#dlgAtajos form { display: grid; gap: 14px; }
+#listaAtajos { display: block; columns: 4 230px; column-gap: 28px; font-size: 13px; }
+#listaAtajos section { break-inside: avoid; margin-bottom: 14px; }
+#listaAtajos h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--acento); }
+#listaAtajos dl { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; margin: 0; }
+#listaAtajos dt { color: var(--texto); }
+#listaAtajos dd { margin: 0; color: var(--suave); text-align: right; white-space: nowrap; }
+#dlgAtajos .acciones { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+#dlgAtajos .ayuda { margin-right: auto; color: var(--suave); font-size: 12px; }
+@media (pointer: coarse) { #tip { display: none; } }

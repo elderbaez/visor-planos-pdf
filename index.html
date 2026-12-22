@@ -10,47 +10,47 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=25">
-<script src="arranque.js?v=25"></script>
+<link rel="stylesheet" href="estilos.css?v=26">
+<script src="arranque.js?v=26"></script>
 </head>
 <body>
 <header id="barra">
-  <button id="abrir" class="principal" title="Abrir PDF (Ctrl+O)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9.5A1.5 1.5 0 0 0 19 8h-7l-2-2.5H5A1.5 1.5 0 0 0 3.5 7z"/></svg><span class="txt">Abrir PDF</span></button>
+  <button id="abrir" class="principal" title="Abrir PDF (Ctrl+O)" data-icono="abrir"><span class="txt">Abrir PDF</span></button>
   <span id="nombre"></span>
   <div id="controles" hidden>
-    <button id="verLateral" class="ico" aria-pressed="false" aria-label="Hojas, índice y capas" title="Hojas, índice y capas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/></svg></button>
+    <button id="verLateral" class="ico" aria-pressed="false" aria-label="Hojas, índice y capas" title="Hojas, índice y capas (Mayús+H)" data-icono="lateral"></button>
     <div class="grupo paginas">
-      <button id="anterior" class="ico" aria-label="Página anterior" title="Página anterior"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
+      <button id="anterior" class="ico" aria-label="Página anterior" title="Página anterior (Ctrl+↑)" data-icono="anterior"></button>
       <input id="pagina" inputmode="numeric" aria-label="Ir a la página" value="1">
       <span id="total"></span>
-      <button id="siguiente" class="ico" aria-label="Página siguiente" title="Página siguiente"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+      <button id="siguiente" class="ico" aria-label="Página siguiente" title="Página siguiente (Ctrl+↓)" data-icono="siguiente"></button>
     </div>
     <div class="grupo zoom">
-      <button id="menos" class="ico" aria-label="Alejar" title="Alejar (−)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
-      <button id="zoom" aria-haspopup="menu" aria-expanded="false" title="Zoom">100 %</button>
-      <button id="mas" class="ico" aria-label="Acercar" title="Acercar (+)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
-      <button id="ancho" class="ico" aria-label="Ajustar al ancho" title="Ajustar al ancho (2)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12h17M7 8.5L3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/></svg></button>
-      <button id="entera" class="ico" aria-label="Página entera" title="Página entera (0)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12v17H6zM9 8h6M9 11.5h6M9 15h4"/></svg></button>
+      <button id="menos" class="ico" aria-label="Alejar" title="Alejar (−)" data-icono="menos"></button>
+      <button id="zoom" aria-haspopup="menu" aria-expanded="false" title="Zoom: tamaño real (1), al ancho (2), página entera (0)">100 %</button>
+      <button id="mas" class="ico" aria-label="Acercar" title="Acercar (+)" data-icono="mas"></button>
+      <button id="ancho" class="ico" aria-label="Ajustar al ancho" title="Ajustar al ancho (2)" data-icono="ancho"></button>
+      <button id="entera" class="ico" aria-label="Página entera" title="Página entera (0)" data-icono="entera"></button>
     </div>
-    <button id="buscar" class="ico" aria-label="Buscar texto" title="Buscar texto (Ctrl+F)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
-    <button id="verTiempos" class="ico" aria-pressed="false" aria-label="Mostrar tiempos" title="Mostrar tiempos (I)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 3h4"/></svg></button>
+    <button id="buscar" class="ico" aria-label="Buscar texto" title="Buscar texto (Ctrl+F)" data-icono="buscar"></button>
+    <button id="verTiempos" class="ico" aria-pressed="false" aria-label="Mostrar tiempos" title="Mostrar tiempos (I)" data-icono="tiempos"></button>
     <div class="grupo extras">
-      <button id="girar" class="ico" data-icono="girarDer" aria-label="Girar la vista" title="Girar la vista 90° (sin cambiar el PDF)"></button>
+      <button id="girar" class="ico" data-icono="girarDer" aria-label="Girar la vista" title="Girar la vista 90°, sin cambiar el PDF (G; Mayús+G al otro lado)"></button>
       <button id="imprimir" class="ico" data-icono="imprimir" aria-label="Imprimir la hoja" title="Imprimir la hoja (Ctrl+P)"></button>
-      <button id="guardarImagen" class="ico" data-icono="imagen" aria-label="Guardar la hoja como imagen" title="Guardar la hoja como imagen (PNG)"></button>
-      <button id="comparar" class="ico" data-icono="comparar" aria-pressed="false" aria-label="Comparar con otra revisión" title="Comparar con otra revisión del plano"></button>
+      <button id="guardarImagen" class="ico" data-icono="imagen" aria-label="Guardar la hoja como imagen" title="Guardar la hoja como imagen PNG (Mayús+I)"></button>
+      <button id="comparar" class="ico" data-icono="comparar" aria-pressed="false" aria-label="Comparar con otra revisión" title="Comparar con otra revisión del plano (Mayús+V)"></button>
     </div>
-    <button id="masOpciones" class="ico" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones" title="Más: girar, imprimir, imagen, comparar…"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
-    <button id="guardar" title="Descargar el PDF con las anotaciones (Ctrl+S)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 16.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-2.5"/></svg><span class="txt">Guardar PDF</span></button>
+    <button id="masOpciones" class="ico" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones" title="Más opciones y atajos de teclado" data-icono="puntos"></button>
+    <button id="guardar" title="Descargar el PDF con las anotaciones (Ctrl+S)" data-icono="guardar"><span class="txt">Guardar PDF</span></button>
   </div>
 </header>
 <div id="buscador" role="search" hidden>
   <input id="textoBuscar" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar en el PDF" aria-label="Texto a buscar">
   <span id="cuentaBuscar" aria-live="polite"></span>
-  <button id="anteriorBuscar" class="ico" aria-label="Anterior" title="Anterior (Mayús+Intro)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
-  <button id="siguienteBuscar" class="ico" aria-label="Siguiente" title="Siguiente (Intro)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  <button id="anteriorBuscar" class="ico" aria-label="Anterior" title="Anterior (Mayús+Intro)" data-icono="arriba"></button>
+  <button id="siguienteBuscar" class="ico" aria-label="Siguiente" title="Siguiente (Intro)" data-icono="abajo"></button>
   <span id="contextoBuscar"></span>
-  <button id="cerrarBuscar" class="ico" aria-label="Cerrar la búsqueda" title="Cerrar (Esc)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button id="cerrarBuscar" class="ico" aria-label="Cerrar la búsqueda" title="Cerrar (Esc)" data-icono="cerrar"></button>
 </div>
 <div id="opciones" hidden>
   <span id="pista"></span>
@@ -68,9 +68,9 @@
     <label><input id="guias" type="checkbox" checked> <span>Guías</span></label>
   </div>
   <span id="campoTabla" class="segmentos texto" role="group" aria-label="Qué suma la tabla" hidden><button id="tablaHoja" title="Sumar lo medido en esta hoja">Esta hoja</button><button id="tablaTodas" title="Sumar lo medido en todo el documento">Todas</button></span>
-  <label id="campoCotas" hidden><input id="cotas" type="checkbox" checked> <span>Cotas</span></label>
-  <label id="campoDesfase" hidden title="Tras los dos extremos, un tercer punto dice dónde va la línea de cota"><input id="desfase" type="checkbox"> <span>Cota desplazada</span></label>
-  <button id="editarTexto" hidden>Editar texto</button>
+  <label id="campoCotas" hidden title="Medidas de cada tramo (Mayús+C)"><input id="cotas" type="checkbox" checked> <span>Cotas</span></label>
+  <label id="campoDesfase" hidden title="Tras los dos extremos, un tercer punto dice dónde va la línea de cota (Mayús+D)"><input id="desfase" type="checkbox"> <span>Cota desplazada</span></label>
+  <button id="editarTexto" hidden title="Editar el texto (Intro)">Editar texto</button>
   <button id="borrar" hidden title="Borrar (Supr)">Borrar</button>
 </div>
 <div id="cuerpo">
@@ -80,7 +80,7 @@
       <button data-pestana="hojas" role="tab" aria-selected="true">Hojas</button>
       <button data-pestana="indice" role="tab" aria-selected="false">Índice</button>
       <button data-pestana="capas" role="tab" aria-selected="false">Capas</button>
-      <button id="cerrarLateral" class="ico" aria-label="Cerrar el panel" title="Cerrar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="cerrarLateral" class="ico" aria-label="Cerrar el panel" title="Cerrar" data-icono="cerrar"></button>
     </div>
     <div id="contenidoLateral"></div>
   </aside>
@@ -117,17 +117,17 @@
 <footer id="estado" hidden>
   <button id="escala">Sin escala</button>
   <span class="hueco"></span>
-  <button id="orto" class="icono" data-icono="orto" aria-pressed="false" title="Orto: solo horizontal y vertical (F8, o mantén Mayús)" aria-label="Orto"></button>
+  <button id="orto" class="icono" data-icono="orto" aria-pressed="false" title="Orto: solo horizontal y vertical; también manteniendo Mayús (F8)" aria-label="Orto"></button>
   <span class="doble"><button id="polar" class="icono" data-icono="polar" aria-pressed="true" aria-label="Rastreo polar"></button><button id="polarMenu" class="flecha" data-icono="menu" aria-haspopup="menu" aria-expanded="false" title="Ángulo del rastreo polar" aria-label="Ángulo del rastreo polar"></button></span>
   <span class="doble"><button id="iman" class="icono" data-icono="iman" aria-pressed="true" aria-label="Referencia a objetos"></button><button id="imanMenu" class="flecha" data-icono="menu" aria-haspopup="menu" aria-expanded="false" title="Qué puntos busca la referencia a objetos" aria-label="Tipos de referencia a objetos"></button></span>
-  <button id="rastreo" class="icono" data-icono="rastreo" aria-pressed="true" title="Rastreo de referencias: para un momento sobre un punto y alinéate con él (F11)" aria-label="Rastreo de referencias"></button>
+  <button id="rastreo" class="icono" data-icono="rastreo" aria-pressed="true" title="Rastreo: alinéate con los vértices de lo que dibujas y con los puntos en los que te paras un momento (F11)" aria-label="Rastreo de referencias"></button>
   <i class="separa"></i>
-  <button id="grosores" class="icono" data-icono="grosores" aria-pressed="true" title="Mostrar grosor de línea" aria-label="Mostrar grosor de línea"></button>
-  <button id="anotFinas" class="icono" data-icono="anotFinas" aria-pressed="true" title="Anotaciones finas: en pantalla no engordan al acercarte ni tapan el plano (el PDF guardado lleva su grosor)" aria-label="Anotaciones finas"></button>
+  <button id="grosores" class="icono" data-icono="grosores" aria-pressed="true" title="Mostrar grosor de línea (W)" aria-label="Mostrar grosor de línea"></button>
+  <button id="anotFinas" class="icono" data-icono="anotFinas" aria-pressed="true" title="Anotaciones finas: al acercarte no engordan ni tapan el plano; el PDF guardado lleva su grosor (Mayús+W)" aria-label="Anotaciones finas"></button>
   <button id="rueda" class="icono" data-icono="rueda" aria-pressed="false" aria-label="La rueda del ratón amplía"></button>
-  <button id="lupa" class="icono" data-icono="lupa" aria-pressed="false" title="Ampliador que sigue al cursor al marcar puntos" aria-label="Ampliador del cursor"></button>
+  <button id="lupa" class="icono" data-icono="lupa" aria-pressed="false" title="Ampliador que sigue al cursor al marcar puntos (Mayús+Z)" aria-label="Ampliador del cursor"></button>
   <i class="separa"></i>
-  <button id="verPanel" class="icono" data-icono="verPanel" aria-pressed="false" title="Mediciones: totales y exportar a Excel" aria-label="Mediciones"></button>
+  <button id="verPanel" class="icono" data-icono="verPanel" aria-pressed="false" title="Mediciones: totales y exportar a Excel (M)" aria-label="Mediciones"></button>
 </footer>
 <dialog id="dlgClave">
   <form method="dialog">
@@ -181,9 +181,16 @@
     <div class="acciones"><button type="button" id="borrarTipo" class="izquierda">Quitar</button><button type="button" id="cerrarTipo">Cancelar</button><button class="principal">Guardar</button></div>
   </form>
 </dialog>
+<dialog id="dlgAtajos" aria-labelledby="tituloAtajos">
+  <form method="dialog">
+    <h2 id="tituloAtajos">Atajos de teclado</h2>
+    <div id="listaAtajos"></div>
+    <div class="acciones"><span class="ayuda">Pulsa <kbd>?</kbd> para volver a verlos</span><button class="principal">Cerrar</button></div>
+  </form>
+</dialog>
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=25"></script>
+<script type="module" src="app.js?v=26"></script>
 </body>
 </html>

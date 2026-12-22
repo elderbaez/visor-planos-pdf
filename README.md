@@ -28,6 +28,12 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Lo que se ve es lo que se guarda**: letras, números de conteo y rótulos de medida se ven a su tamaño real en la
   hoja, también de lejos, igual que en el PDF guardado. En un A0 visto entero, una letra de 12 pt sale pequeña: para
   que se lea impreso conviene 28 pt o más (la lista llega a 100 pt).
+- **Rótulos sin montarse**: las medidas de cada tramo van por fuera de la figura y, si chocan con otro rótulo o con
+  una línea, buscan el primer hueco libre a lo largo del tramo o un poco más lejos. Igual en pantalla y en el PDF.
+- **Polilíneas que se refieren a sí mismas**: al dibujar una polilínea, un recorrido o un área, el imán se pega a sus
+  propios vértices y puntos medios, a la perpendicular y paralela de sus tramos, se alinea en horizontal y vertical con
+  sus vértices (sin tener que pasar por ellos) y, con el polar, sigue la prolongación o la perpendicular del último
+  tramo. Pulsar el primer vértice (o la tecla C) la cierra; U quita el último punto.
 - **Resaltar** a mano o por zonas.
 - **Lupa de detalle**: amplía una zona del plano en un recuadro (×2 a ×8, rectangular o circular, con guías) que se
   coloca donde se quiera. En el PDF guardado va en vector.
@@ -38,6 +44,9 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Medidas tipo** (como el Tool Chest de Bluebeam): materiales o elementos con nombre, herramienta (distancia,
   longitud en polilínea, área o conteo), color y grosor, para reutilizarlos en cualquier PDF. Cambiar una cambia lo ya
   medido con ella. Se exportan e importan en un archivo para llevarlas a otro equipo.
+- **Atajos de teclado** para casi todo, con su tecla en el rótulo de cada botón; `?` (o el menú «⋯») muestra la lista:
+  una letra por herramienta (V, D, C, A, N, L, P, R, O, T…), G para girar, M para las mediciones, W para el grosor,
+  Mayús+H para hojas e índice, Ctrl+↑/↓ para cambiar de página, y F3, F8, F10 y F11 como en CAD.
 - **Tabla de totales** en la hoja, de esa hoja o de todo el documento; se actualiza sola y va en vector en el PDF.
 - **Guardar PDF** añade las anotaciones al final del archivo como anotaciones estándar; el original no se modifica.
   Mientras tanto se guardan solas en el navegador.

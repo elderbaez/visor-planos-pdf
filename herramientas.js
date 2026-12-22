@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, cajaFija, cajaTexto, centro, cota, dentro, desfaseHasta, directriz, dist, esCaja, lineaDeCota, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=25";
+import { PAPEL, PT_M, aSegmento, cajaFija, cajaTexto, centro, cota, dentro, desfaseHasta, directriz, dist, esCaja, lineaDeCota, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=26";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -27,53 +27,74 @@ const T = {
   calibrar: { n: "Calibrar", clase: "medir", max: 2, pista: "Marca los extremos de una medida que conozcas." },
 };
 const ORDEN = ["mano", "seltexto", "", "distancia", "cadena", "area", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "llamada", "", "marcador", "resalte", "", "detalle"];
+// Un solo juego de iconos: rejilla de 24, trazo de 1,6 con puntas redondas, sin
+// rellenos ni transparencias (solo puntos pequeños donde hacen falta).
+const pto = (x, y, r = 1.15) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
 const ICONOS = {
-  mano: '<path d="M5 3l14 8-6 2-3 6z"/>',
-  distancia: '<path d="M4 7v10M20 7v10M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/>',
-  cadena: '<path d="M4 18L9 8l6 6 5-9"/><circle cx="4" cy="18" r="1.6"/><circle cx="9" cy="8" r="1.6"/><circle cx="15" cy="14" r="1.6"/><circle cx="20" cy="5" r="1.6"/>',
-  area: '<path d="M4 19V8l8-4 8 6v9z"/><path d="M8 15l6-6M12 16l5-5" opacity=".7"/>',
-  conteo: '<circle cx="12" cy="12" r="8.5"/><path d="M10 9.5L12.5 8v8"/>',
-  tabla: '<path d="M4 5h16v14H4zM4 9.5h16M4 14.2h16M10 9.5V19"/>',
-  estrella: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
-  linea: '<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/>',
-  polilinea: '<path d="M4 17l6-9 4 6 6-8"/>',
-  rect: '<path d="M4 6h16v12H4z"/>',
-  circulo: '<circle cx="12" cy="12" r="8"/><path d="M12 12h8"/>',
-  flecha: '<path d="M5 19L18.5 5.5M10 5.5h8.5V14"/>',
-  lapiz: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
-  texto: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
-  marcador: '<path d="M9 13l-3 3v2h4l2-2M9 13l6-9 5 3-6 10zM4 21h16"/>',
-  resalte: '<path d="M4 7h16v10H4z" fill="currentColor" fill-opacity=".3"/>',
-  detalle: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20M10.5 7.5v6M7.5 10.5h6"/>',
-  orto: '<path d="M5 4v15h15"/><path d="M5 12h7v7" opacity=".55"/>',
-  polar: '<path d="M4 19h16M4 19L16.5 6.5"/><path d="M11 19a7 7 0 0 0-2-4.9" /><path d="M4 19L19 12" stroke-dasharray="1.5 2.5"/>',
-  iman: '<path d="M4 20l8-8"/><path d="M12 4h8v8h-8z"/>',
-  rastreo: '<path d="M3 12h18M12 3v18" stroke-dasharray="2 2.5"/><path d="M9.5 9.5h5v5h-5z"/>',
-  grosores: '<path d="M4 6h16" stroke-width="1"/><path d="M4 12h16" stroke-width="2.6"/><path d="M4 18.5h16" stroke-width="4.4"/>',
+  // Herramientas
+  mano: '<path d="M6.5 4.5l11 6.6-4.9 1.5-2.6 4.9z"/>',
+  seltexto: '<path d="M9 4.5c1.8 0 3 .9 3 2.6v9.8c0 1.7 1.2 2.6 3 2.6M15 4.5c-1.8 0-3 .9-3 2.6M9 19.5c1.8 0 3-.9 3-2.6M10 12h4"/>',
+  distancia: '<path d="M4 8v8M20 8v8M4 12h16M7 10l-3 2 3 2M17 10l3 2-3 2"/>',
+  cadena: `<path d="M4.5 17.5l5-9 5 6 5-8"/>${pto(4.5, 17.5, 1.9)}${pto(9.5, 8.5, 1.9)}${pto(14.5, 14.5, 1.9)}${pto(19.5, 6.5, 1.9)}`,
+  area: '<path d="M4.5 19.5v-15h8v6h7v9z"/><path d="M8 16.5l3.5-3.5M12.5 17l3-3"/>',
+  conteo: '<circle cx="12" cy="12" r="8"/><path d="M10.4 9.6L12.6 8v8"/>',
+  tabla: '<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16M4 14.5h16M10 10v9"/>',
+  estrella: '<path d="M12 4.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2-3.8-3.6 5.2-.7z"/>',
+  linea: `<path d="M6.5 17.5l11-11"/>${pto(6, 18)}${pto(18, 6)}`,
+  polilinea: '<path d="M4 17l5.5-8 4.5 6 6-8.5"/>',
+  rect: '<rect x="4.5" y="6.5" width="15" height="11" rx="1"/>',
+  circulo: `<circle cx="12" cy="12" r="7.5"/><path d="M12 12h7.5"/>${pto(12, 12)}`,
+  flecha: '<path d="M6 18L18 6M10 6h8v8"/>',
+  lapiz: '<path d="M14.5 5.5l4 4L9 19H5v-4z"/><path d="M12.5 7.5l4 4"/>',
+  texto: '<path d="M5.5 7.5v-2h13v2M12 5.5v13M9.5 18.5h5"/>',
+  llamada: '<rect x="11" y="4.5" width="9" height="7" rx="1"/><path d="M11.5 11L5 19M5 19l.4-3.3M5 19l3.1-1.3"/>',
+  marcador: '<path d="M9.5 14.5l-3 3V19h4l2-2"/><path d="M9.5 14.5L16 5l3.5 2.4L13 17z"/><path d="M4 21h16"/>',
+  resalte: '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="M4 12l6-6M4.5 17.5L16 6M10 18l8-8"/>',
+  detalle: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5M10.5 8v5M8 10.5h5"/>',
+  deshacer: '<path d="M9 5L5 9l4 4"/><path d="M5 9h9.5a4.5 4.5 0 0 1 0 9H11"/>',
+  rehacer: '<path d="M15 5l4 4-4 4"/><path d="M19 9H9.5a4.5 4.5 0 0 0 0 9H13"/>',
+  // Barra de estado
+  orto: '<path d="M5 4.5V19h14.5"/><path d="M5 14h5v5"/>',
+  polar: '<path d="M4 19h16M4 19L17 7"/><path d="M10.5 19a6.5 6.5 0 0 0-1.9-4.6"/>',
+  iman: '<path d="M6 4.5V12a6 6 0 0 0 12 0V4.5h-4V12a2 2 0 0 1-4 0V4.5z"/><path d="M6 8h4M14 8h4"/>',
+  rastreo: '<path d="M3 12h5.5M15.5 12H21M12 3v5.5M12 15.5V21"/><rect x="9.5" y="9.5" width="5" height="5" rx=".5"/>',
+  grosores: '<path d="M4 6.5h16" stroke-width="1"/><path d="M4 12h16" stroke-width="2"/><path d="M4 17.5h16" stroke-width="3.2"/>',
+  anotFinas: '<path d="M5 19L19 5" stroke-width="1"/><path d="M4 14L14 4M10 20L20 10"/>',
+  rueda: '<rect x="7" y="3.5" width="10" height="17" rx="5"/><path d="M12 7v3.5"/>',
+  lupa: '<circle cx="12" cy="12" r="6.5"/><path d="M12 3v4.5M12 16.5V21M3 12h4.5M16.5 12H21"/>',
+  verPanel: '<path d="M17 5H7l5.5 7L7 19h10"/>',
+  menu: '<path d="M8.5 10.5l3.5 3.5 3.5-3.5"/>',
+  // Cabecera, menús y paneles
+  abrir: '<path d="M3.5 7v11a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9.5A1.5 1.5 0 0 0 19 8h-7l-2-2.5H5A1.5 1.5 0 0 0 3.5 7z"/>',
+  guardar: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 16.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-2.5"/>',
+  lateral: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/>',
+  anterior: '<path d="M14.5 6l-6 6 6 6"/>',
+  siguiente: '<path d="M9.5 6l6 6-6 6"/>',
+  arriba: '<path d="M6 15l6-6 6 6"/>',
+  abajo: '<path d="M6 9l6 6 6-6"/>',
+  menos: '<path d="M6 12h12"/>',
+  mas: '<path d="M6 12h12M12 6v12"/>',
+  ancho: '<path d="M4 12h16M7.5 8.5L4 12l3.5 3.5M16.5 8.5L20 12l-3.5 3.5"/>',
+  entera: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8.5" y="7.5" width="7" height="9" rx="1"/>',
+  buscar: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  tiempos: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 3h4"/>',
+  puntos: `${pto(5.5, 12)}${pto(12, 12)}${pto(18.5, 12)}`,
+  cerrar: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  atajos: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7 14h10"/>',
   instalar: '<path d="M12 4v10M8 10l4 4 4-4"/><rect x="4" y="16.5" width="16" height="3.5" rx="1"/>',
-  llamada: '<rect x="10" y="4" width="11" height="8" rx="1"/><path d="M13 8h5M10 10l-6 9M4 19l.4-3.4M4 19l3.1-1.4"/>',
   alin0: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
   alin1: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
   alin2: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
-  seltexto: '<path d="M9 4h6M9 20h6M12 4v16"/><path d="M4 9h3M4 15h3M17 9h3M17 15h3" opacity=".45"/>',
-  lateral: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/>',
   girarDer: '<path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.2 4.3v4.2H15"/>',
   girarIzq: '<path d="M5 12a7 7 0 1 0 2.05-4.95"/><path d="M4.8 4.3v4.2H9"/>',
   imprimir: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 13.5h10V20H7z"/>',
   imagen: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8 8"/>',
-  vista: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
-  comparar: '<rect x="3.5" y="3.5" width="11" height="13" rx="1"/><rect x="9.5" y="7.5" width="11" height="13" rx="1" stroke-dasharray="2.4 2"/>',
-  rueda: '<rect x="3.5" y="3" width="9" height="15" rx="4.5"/><path d="M8 6.5v3"/><circle cx="17" cy="15.5" r="3.3"/><path d="M19.4 17.9L21.5 20M15.6 15.5h2.8M17 14.1v2.8"/>',
-  anotFinas: '<path d="M4 20L20 4" stroke-width="1"/><path d="M4 12.5L12.5 4" stroke-width="3.6" opacity=".35"/><path d="M11.5 20L20 11.5" stroke-width="3.6" opacity=".35"/>',
-  lupa: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v4M12 13.5v4M6.5 12h4M13.5 12h4"/>',
-  verPanel: '<path d="M17 5H7l6 7-6 7h10"/>',
-  menu: '<path d="M8 10l4 4 4-4"/>',
-  formaRect: '<path d="M5 6h14v12H5z"/>',
+  vista: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
+  comparar: '<rect x="3.5" y="3.5" width="11" height="13" rx="1"/><path d="M9.5 16.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-11a1 1 0 0 0-1-1h-5"/>',
+  formaRect: '<rect x="5" y="6" width="14" height="12" rx="1"/>',
   formaCirculo: '<circle cx="12" cy="12" r="7.5"/>',
-  deshacer: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/>',
-  rehacer: '<path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/>',
 };
-export const icono = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
+export const icono = (n) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
 
 const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText", detalle: "Stamp", tabla: "FreeText" };
 const NOMBRE = { distancia: "Distancia", cadena: "Recorrido", area: "Área", conteo: "Conteo" };
@@ -485,11 +506,21 @@ export function crearHerramientas(v) {
     if (a.colocando) { a.desfase = desfaseHasta(a.pts, pt); acabar(a); return refrescar(); }
     if (u && dist(u, pt) * v.cam.z < 2) return;
     if (a.tipo === "area" && a.pts.length >= 3 && dist(a.pts[0], pt) * v.cam.z < 12) return terminar();
+    if (["polilinea", "cadena"].includes(a.tipo) && a.pts.length >= 3 && dist(a.pts[0], pt) * v.cam.z < 2) return cerrar();
     a.pts.push(pt);
     // Cota desplazada: falta el punto por el que pasa la línea de cota.
     if (a.tipo === "distancia" && desplazar && a.pts.length === 2) { a.colocando = true; return refrescar(); }
     if (a.pts.length >= (T[a.tipo].max ?? Infinity)) acabar(a);
     refrescar();
+  }
+
+  /** Cierra la polilínea, el recorrido o el área que se está dibujando (tecla C). */
+  function cerrar() {
+    const a = curso;
+    if (!a || !["polilinea", "cadena", "area"].includes(a.tipo) || a.pts.length < 3) return false;
+    if (a.tipo !== "area" && dist(a.pts[0], a.pts[a.pts.length - 1]) > 1e-6) a.pts.push([...a.pts[0]]);
+    terminar();
+    return true;
   }
 
   // ---------- Puntero: imán, orto, polar, rastreo y lupa ----------
@@ -546,7 +577,16 @@ export function crearHerramientas(v) {
           if (tipos & 48) cerca1(p0, p1);
         }
       }
-      if (curso?.tipo === "area" && curso.pts.length > 2 && dist(curso.pts[0], pt) < r) { m = curso.pts[0]; mt = 0; }
+      // Y los de la propia figura que se está dibujando: sus vértices (el primero, para
+      // cerrarla), los puntos medios de sus tramos y sus tramos (perpendicular y paralelo).
+      const q = propia();
+      for (let i = 0; i < q.length; i++) {
+        if (tipos & 1 && i < q.length - 1) { const d = dist(q[i], pt); if (d < dm) { dm = d; m = q[i]; mt = 0; } }
+        if (!i) continue;
+        if (tipos & 4) { const c = [(q[i - 1][0] + q[i][0]) / 2, (q[i - 1][1] + q[i][1]) / 2], d = dist(c, pt); if (d < dm && d < r * 0.6) { dm = d; m = c; mt = 2; } }
+        if (tipos & 48 && i < q.length - 1) cerca1(q[i - 1], q[i]);
+      }
+      if (q.length > 2 && dist(q[0], pt) < r && (tipos & 1 || curso.tipo === "area")) { m = q[0]; mt = 0; }
       if (m) return { pag, pt: m, tipo: mt, x, y };
       // Con orto, "cercano" no: sacaría el punto de su dirección.
       const pide = tipos & (fijo ? 7 : 15);
@@ -569,6 +609,14 @@ export function crearHerramientas(v) {
       if (fijo || polar) dir.push({ o: base, f: g + Math.round((angulo(base, pt) - g) / p) * p, fijo });
     }
     if (rastreo) for (const q of rastro) if (q.pag === pag && dist(q.pt, pt) > tol) dir.push({ o: q.pt, f: g }, { o: q.pt, f: g + Math.PI / 2 });
+    // La propia figura: alineada con sus vértices (sin tener que pasar por ellos) y, desde
+    // el último punto, perpendicular o en prolongación de su último tramo.
+    const q = propia();
+    if (rastreo) for (const o of [q[0], ...q.slice(1, -1).slice(-5)]) if (o && q.length > 1 && dist(o, pt) > tol) dir.push({ o, f: g, propio: true }, { o, f: g + Math.PI / 2, propio: true });
+    if (base && q.length > 1 && polar && !fijo && dist(base, pt) > tol) {
+      const f = angulo(q[q.length - 2], base), p = fijo ? Math.PI / 2 : (paso * Math.PI) / 180, r = ((f - g) % p + p) % p;
+      if (Math.min(r, p - r) > 1e-3) dir.push({ o: base, f, par: "∥" }, { o: base, f: f + Math.PI / 2, par: "⊥" });
+    }
     // Paralelo (y perpendicular) a la línea cogida como referencia.
     if (base && paralela?.pag === pag && tipos & 32 && dist(base, pt) > tol) {
       const f = angulo(...paralela.s);
@@ -591,6 +639,9 @@ export function crearHerramientas(v) {
     if (linea) return { pag, pt: [linea[0], linea[1]], tipo: 3, x, y, sobre };
     return { ...plano, sobre };
   }
+
+  /** Vértices de la polilínea, recorrido o área que se está dibujando (para pegarse a ellos). */
+  const propia = () => (curso && !curso.colocando && ["cadena", "area", "polilinea"].includes(curso.tipo) ? curso.pts : []);
 
   /** Rastreo: parar un momento sobre un punto del dibujo lo deja marcado para alinearse con él. */
   function adquirir(c) {
@@ -1019,6 +1070,11 @@ export function crearHerramientas(v) {
       }
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.lineWidth = 1.5 * d;
+      ctx.beginPath();
+      // Una cruz pequeña en el punto del que sale cada alineación.
+      for (const o of cursor.guias) { const [ox, oy] = v.aPantalla(cursor.pag, o); ctx.moveTo(ox - 4 * d, oy); ctx.lineTo(ox + 4 * d, oy); ctx.moveTo(ox, oy - 4 * d); ctx.lineTo(ox, oy + 4 * d); }
+      ctx.stroke();
       ctx.lineWidth = 2 * d;
       ctx.beginPath();
       ctx.moveTo(x - 5 * d, y - 5 * d); ctx.lineTo(x + 5 * d, y + 5 * d); ctx.moveTo(x + 5 * d, y - 5 * d); ctx.lineTo(x - 5 * d, y + 5 * d);
@@ -1190,15 +1246,19 @@ export function crearHerramientas(v) {
       return true;
     }
     if (e.key === "Enter" && curso) { if (!escrita()) terminar(); return true; }
+    if (e.key === "Enter" && !curso && elegida()?.tipo === "texto") { escribir(elegida(), true); return true; }
     if (e.key === "Delete" || e.key === "Backspace") {
       if (curso) deshacer(); else if (sel) borrar(); else return false;
       return true;
     }
+    if (curso && k === "c" && !e.shiftKey && cerrar()) return true;
+    if (curso && k === "u" && !e.shiftKey) { deshacer(); return true; }
     if (curso?.escala && !curso.libre && /^[\d,.]$/.test(e.key)) {
       $("medida").focus();
       $("medida").value += e.key;
       return true;
     }
+    if (e.shiftKey) return false; // Mayús+letra: atajos de la aplicación
     const h = Object.keys(T).find((n) => T[n].k === k);
     if (h) elegir(h);
     return !!h;
@@ -1515,7 +1575,7 @@ export function crearHerramientas(v) {
     refrescar();
   }
   for (const n of Object.keys(NOMBRES)) $(n).onclick = () => conmutar(n);
-  for (const b of document.querySelectorAll("#estado [data-icono], #barra [data-icono]")) b.insertAdjacentHTML("afterbegin", icono(b.dataset.icono));
+  for (const b of document.querySelectorAll("[data-icono]")) b.insertAdjacentHTML("afterbegin", icono(b.dataset.icono));
 
   // Menús de las flechitas: tipos de punto del imán y ángulo del polar.
   let menuDe = null;
@@ -1627,6 +1687,7 @@ export function crearHerramientas(v) {
       $("escala").textContent = e.origen === "papel" ? "Sin escala" : `Escala ${e.nombre}`;
       $("escala").classList.toggle("falta", e.origen !== "manual");
       $("escala").title = { papel: "Se mide el papel en mm. Pulsa para asignar la escala.", detectada: "Leída del plano, sin confirmar. Pulsa para cambiarla." }[e.origen] ?? "Cambiar la escala de esta hoja";
+      $("escala").title += " (Mayús+E)";
     }
     for (const n of Object.keys(NOMBRES)) poner(n, estados[n]());
     poner("verPanel", !$("panel").hidden);
@@ -1705,6 +1766,8 @@ export function crearHerramientas(v) {
       refrescar();
     },
     estado: () => ({ lista, escalas, herr, curso, cursor, catalogo, sel }), // para las pruebas
+    /** Herramientas con su tecla, en el orden de la barra (para la lista de atajos). */
+    atajos: () => ORDEN.filter(Boolean).map((h) => [T[h].n, T[h].k.toUpperCase()]),
     enLote,
   };
 }

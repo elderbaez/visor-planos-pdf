@@ -233,27 +233,75 @@ export function cajaTexto(a, tam = a.tam, giro = a.giro ?? 0) {
 /** Trazados y textos de una anotación. `giro` = giro de la hoja en radianes;
  *  `w`, `tam` = grosor y letra efectivos; `min` = tramo más corto con rótulo;
  *  `num` = número de orden de un conteo. */
+/** Esquinas del fondo de un rótulo (las mismas medidas con las que se pinta). */
+function fondoDe(x, y, ang, s, tam, al = 1) {
+  const d = [Math.cos(ang), Math.sin(ang)], u = [-d[1], d[0]], w = ancho(s, tam);
+  const x0 = (-w * al) / 2 - tam * 0.18, x1 = x0 + w + tam * 0.36, y0 = -tam * 0.25, y1 = tam * 0.85;
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([a, b]) => [x + d[0] * a + u[0] * b, y + d[1] * a + u[1] * b]);
+}
+/** ¿Se solapan dos polígonos convexos (o un tramo y un polígono)? */
+function chocan(P, Q) {
+  for (const R of [P, Q]) for (let i = 0; i < R.length; i++) {
+    const A = R[i], B = R[(i + 1) % R.length], n = [A[1] - B[1], B[0] - A[0]];
+    if (Math.abs(n[0]) + Math.abs(n[1]) < 1e-9) continue;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const q of P) { const k = q[0] * n[0] + q[1] * n[1]; a0 = Math.min(a0, k); a1 = Math.max(a1, k); }
+    for (const q of Q) { const k = q[0] * n[0] + q[1] * n[1]; b0 = Math.min(b0, k); b1 = Math.max(b1, k); }
+    if (a1 <= b0 + 1e-9 || b1 <= a0 + 1e-9) return false;
+  }
+  return true;
+}
+// Sitios que se prueban para el rótulo de un tramo: [lado, posición a lo largo, filas de más].
+const SITIOS = [[1, 0.5, 0], [-1, 0.5, 0], [1, 0.3, 0], [1, 0.7, 0], [-1, 0.3, 0], [-1, 0.7, 0], [1, 0.5, 1], [-1, 0.5, 1], [1, 0.15, 0], [1, 0.85, 0], [-1, 0.15, 0], [-1, 0.85, 0], [1, 0.5, 2], [-1, 0.5, 2]];
+
 export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 1, tabla }) {
   const r = [], p = a.pts, c = a.color, e = a.escala ?? PAPEL;
   const P = (d, o = {}) => r.push({ t: "P", trazo: c, w, dash: null, relleno: null, alfa: 1, mult: false, d, ...o });
   const texto = (x, y, ang, s, o = {}) => r.push({ t: "T", x, y, ang, tam, color: c, al: 1, fondo: true, texto: s, ...o });
   const arriba = (ang) => [-Math.sin(ang), Math.cos(ang)];
+  // Para que los rótulos no se monten: lo que ya ocupa sitio (los propios tramos y
+  // los rótulos puestos) y el centro de la figura (los rótulos van hacia fuera).
+  const ocupado = [];
+  let centroFig = null;
+  const figura = (q, cierra) => {
+    for (let i = 1; i < q.length + (cierra ? 1 : 0); i++) ocupado.push([q[i - 1], q[i % q.length]]);
+    centroFig = q.length > 2 ? [q.reduce((s, v) => s + v[0], 0) / q.length, q.reduce((s, v) => s + v[1], 0) / q.length] : null;
+  };
+  const choques = (Q) => { let n = 0; for (const o of ocupado) if (chocan(o, Q)) n++; return n; };
+  /** Escribe en el primer sitio libre de `sitios` ([x, y, al]); si ninguno lo está, en el menos tapado. */
+  const enSitioLibre = (sitios, ang, s, o = {}) => {
+    let mejor = null;
+    for (const [x, y, al = 1] of sitios) {
+      const Q = fondoDe(x, y, ang, s, o.tam ?? tam, al), n = choques(Q);
+      if (!mejor || n < mejor.n) mejor = { x, y, al, Q, n };
+      if (!n) break;
+    }
+    texto(mejor.x, mejor.y, ang, s, { ...o, al: mejor.al });
+    ocupado.push(mejor.Q);
+  };
 
-  // Rótulo pegado al tramo, siempre legible con la hoja tal como se ve.
+  // Rótulo pegado al tramo, siempre legible con la hoja tal como se ve; por fuera de
+  // la figura y, si ahí choca con otro rótulo o con un tramo, en el primer hueco libre.
   const rotulo = (A, B, s) => {
     if (dist(A, B) < min) return;
     let f = Math.atan2(B[1] - A[1], B[0] - A[0]) - giro;
     f = Math.atan2(Math.sin(f), Math.cos(f));
     if (f > Math.PI / 2 + 0.01) f -= Math.PI;
     else if (f <= -Math.PI / 2 + 0.01) f += Math.PI;
-    const ang = f + giro, u = arriba(ang), m = medio(A, B), k = tam * 0.4 + w;
-    texto(m[0] + u[0] * k, m[1] + u[1] * k, ang, s);
+    const ang = f + giro, u = arriba(ang), m = medio(A, B);
+    const lado = centroFig && (centroFig[0] - m[0]) * u[0] + (centroFig[1] - m[1]) * u[1] > tam * 0.05 ? -1 : 1;
+    const sube = tam * 0.4 + w, baja = tam + w, fila = tam * 1.15;
+    enSitioLibre(SITIOS.map(([l, t, n]) => {
+      const k = l * lado > 0 ? sube + n * fila : -(baja + n * fila), q = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+      return [q[0] + u[0] * k, q[1] + u[1] * k];
+    }), ang, s);
   };
   const centrado = ([x, y], lineas) => {
     const u = arriba(giro);
     lineas.forEach((s, i) => {
       const k = ((lineas.length - 1) / 2 - i) * tam * 1.2 - tam * 0.3;
       texto(x + u[0] * k, y + u[1] * k, giro, s);
+      ocupado.push(fondoDe(x + u[0] * k, y + u[1] * k, giro, s, tam));
     });
   };
   const lados = (q, cierra) => {
@@ -284,18 +332,25 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
     case "cadena": {
       P(camino(p));
       for (const q of p) P(redondo(q, w * 1.6), { trazo: null, relleno: c });
+      figura(p);
       if (p.length === 2) { lados(p); break; }
+      // Primero el total, junto al último punto, donde no tape ningún tramo.
+      const f = p[p.length - 1], u = arriba(giro), d = [u[1], -u[0]], s = `Total ${largo(recorrido(p), e)}`, h = tam * 0.6 + w;
+      enSitioLibre([
+        [f[0] + u[0] * tam, f[1] + u[1] * tam], [f[0] - u[0] * (tam * 1.4 + w), f[1] - u[1] * (tam * 1.4 + w)],
+        [f[0] + d[0] * h - u[0] * tam * 0.3, f[1] + d[1] * h - u[1] * tam * 0.3, 0], [f[0] - d[0] * h - u[0] * tam * 0.3, f[1] - d[1] * h - u[1] * tam * 0.3, 2],
+        [f[0] + u[0] * tam * 2.2, f[1] + u[1] * tam * 2.2], [f[0] - u[0] * tam * 2.6, f[1] - u[1] * tam * 2.6],
+      ], giro, s);
       if (a.cotas) lados(p);
-      const f = p[p.length - 1], u = arriba(giro);
-      texto(f[0] + u[0] * tam, f[1] + u[1] * tam, giro, `Total ${largo(recorrido(p), e)}`);
       break;
     }
     case "area":
       P(camino(p, true), { relleno: c, trazo: null, alfa: 0.15 });
       P(camino(p, true));
+      figura(p, p.length > 2);
       if (p.length < 3) { lados(p); break; }
-      if (a.cotas) lados(p, true);
       centrado(centro(p), [superficie(areaDe(p), e), `P ${largo(recorrido(p, true), e)}`]);
+      if (a.cotas) lados(p, true);
       break;
     case "conteo": {
       P(redondo(p[0], tam * 0.75), { trazo: "#ffffff", w: w * 0.8, relleno: c });
@@ -310,6 +365,7 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       break;
     case "polilinea":
       P(camino(p));
+      figura(p);
       if (a.cotas) lados(p);
       break;
     case "flecha": {
@@ -323,9 +379,10 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       const q = esquinas(p), an = dist(q[0], q[1]), al = dist(q[1], q[2]);
       P(camino(q, true));
       if (!a.cotas) break;
+      figura(q, true);
+      if (Math.min(an, al) > Math.max(min, tam * 4)) centrado(centro(q), [superficie(an * al, e)]);
       rotulo(q[3], q[2], largo(an, e));
       rotulo(q[0], q[3], largo(al, e));
-      if (Math.min(an, al) > Math.max(min, tam * 4)) centrado(centro(q), [superficie(an * al, e)]);
       break;
     }
     case "circulo": {

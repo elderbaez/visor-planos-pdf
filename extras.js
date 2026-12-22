@@ -338,13 +338,14 @@ export function crearExtras(v) {
   // ---------- Menú «Más» ----------
   $("masOpciones").onclick = () => v.menu($("masOpciones"), "Más", () => [
     [lateral.hidden ? "Hojas, índice y capas" : "Ocultar hojas, índice y capas", false, () => verLateral(), true, "lateral"],
-    ["Girar la vista a la derecha", false, () => girar(90), true, "girarDer"],
-    ["Girar la vista a la izquierda", false, () => girar(-90), true, "girarIzq"],
+    ["Girar la vista a la derecha (G)", false, () => girar(90), true, "girarDer"],
+    ["Girar la vista a la izquierda (Mayús+G)", false, () => girar(-90), true, "girarIzq"],
     ["Imprimir la hoja (Ctrl+P)", false, imprimir, true, "imprimir"],
-    ["Guardar la hoja como imagen", false, guardarHoja, true, "imagen"],
+    ["Guardar la hoja como imagen (Mayús+I)", false, guardarHoja, true, "imagen"],
     ["Guardar lo que se ve como imagen", false, guardarVista, true, "vista"],
     v.comparando ? ["Dejar de comparar", false, dejarDeComparar, true, "comparar"] : ["Comparar con otra revisión…", false, () => $("archivoComparar").click(), true, "comparar"],
     ...(v.instalable() ? [["Instalar como aplicación", false, () => v.instalar(), true, "instalar"]] : []),
+    ["Atajos de teclado (?)", false, () => v.verAtajos(), true, "atajos"],
   ]);
   $("girar").onclick = () => girar(90);
   $("imprimir").onclick = imprimir;
