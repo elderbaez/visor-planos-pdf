@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=20";
-import { crearBuscador } from "./buscar.js?v=20";
-import { crearExtras } from "./extras.js?v=20";
+import { crearHerramientas } from "./herramientas.js?v=21";
+import { crearBuscador } from "./buscar.js?v=21";
+import { crearExtras } from "./extras.js?v=21";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=20";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=21";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=20", { type: "module" });
+  const w = new Worker("worker.js?v=21", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -793,46 +793,9 @@ if (/[?&]diagnostico\b/.test(location.search)) {
   diag = contar;
   pintar();
 }
-// El pellizco del trackpad del iPad no avisa a la página (ni gestos ni rueda): Safari
-// amplía la página entera. Cuando termina, se pasa esa ampliación al plano y se
-// devuelve la página a su tamaño reescribiendo la etiqueta viewport.
-if (window.visualViewport && TABLETA) {
-  const vv = visualViewport, meta = document.querySelector('meta[name="viewport"]'), base = meta.content;
-  const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  // Formas de pedirle a Safari que vuelva a la escala 1: cambiar un momento la escala
-  // inicial o el ancho del viewport (quitar el límite no basta: Safari lo ignora).
-  const METODOS = [
-    ["escala inicial", () => base.replace("initial-scale=1", "initial-scale=0.9999")],
-    ["ancho", () => base.replace("width=device-width", `width=${document.documentElement.clientWidth + 1}`)],
-  ];
-  let espera = 0, ocupado = false, antes = 1, fallida = 0;
-  const devolver = async () => {
-    const s = vv.scale;
-    if (ocupado || !(s > 1.02) || Math.abs(s - fallida) < 0.01) return; // también sin PDF abierto
-    ocupado = true;
-    const r = lienzo.getBoundingClientRect();
-    const cx = cota(vv.offsetLeft + vv.width / 2 - r.left, 0, r.width), cy = cota(vv.offsetTop + vv.height / 2 - r.top, 0, r.height);
-    let vuelta = false;
-    for (const [nombre, contenido] of METODOS) {
-      meta.content = contenido();
-      await esperar(300);
-      const a = vv.scale;
-      meta.content = base;
-      await esperar(300);
-      vuelta = vv.scale < 1.02;
-      diag(`devolver (${nombre})`, `${s.toFixed(2)} → ${a.toFixed(2)} → ${vv.scale.toFixed(2)} ${vuelta ? "SÍ" : "no"}`);
-      if (vuelta) break;
-    }
-    if (vuelta && doc) zoomEn(cam.z * s, cx, cy);
-    else if (!vuelta) fallida = vv.scale; // no se reintenta hasta que la escala cambie
-    ocupado = false;
-  };
-  const mirar = () => { clearTimeout(espera); espera = setTimeout(devolver, 250); };
-  vv.addEventListener("resize", mirar);
-  vv.addEventListener("scroll", mirar);
-  // Por si Safari no avisa: se mira la escala cada poco; se actúa cuando lleva un rato quieta.
-  setInterval(() => { const s = vv.scale; if (s > 1.02 && Math.abs(s - antes) < 0.005) devolver(); antes = s; }, 300);
-}
+// Nota: en el iPad, el pellizco del trackpad no avisa a la página (ni gestos ni rueda)
+// y Safari no deja devolver la escala (probado con la escala inicial y el ancho del
+// viewport, dic. 2026): ahí se amplía con el botón de la rueda y dos dedos en el trackpad.
 for (const t of ["gesturestart", "gesturechange", "gestureend"]) {
   document.addEventListener(t, (e) => {
     e.preventDefault();
