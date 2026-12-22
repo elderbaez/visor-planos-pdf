@@ -327,13 +327,13 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
 .isla .separa { flex: none; width: 1px; height: 20px; margin: 0 6px; background: var(--linea); }
 .grupoH { position: relative; display: flex; flex: none; }
 #herramientas .desplegar { position: absolute; right: 0; bottom: 0; width: 12px; min-width: 0; height: 12px; min-height: 0; padding: 0; border: 0; border-radius: 0 0 6px 0; background: none; color: inherit; opacity: .5; }
-#herramientas .desplegar::after { content: ""; position: absolute; right: 3px; bottom: 3px; border-left: 4px solid transparent; border-bottom: 4px solid currentColor; }
+#herramientas .desplegar::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 4px; height: 4px; background: currentColor; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 #herramientas .desplegar:hover, #herramientas .desplegar[aria-expanded="true"] { opacity: 1; background: none; }
 #herramientas button[aria-pressed="true"] + .desplegar { color: var(--acento); opacity: .8; }
 #menu button kbd { margin-left: auto; min-width: 20px; padding: 0 5px; font-size: 11px; line-height: 18px; color: var(--suave); }
 #menu button.actual { background: var(--activo); color: var(--acento); }
 #menu button.actual svg { color: var(--acento); }
-@media (pointer: coarse) { #herramientas .desplegar { width: 18px; height: 18px; } #herramientas .desplegar::after { border-left-width: 6px; border-bottom-width: 6px; } }
+@media (pointer: coarse) { #herramientas .desplegar { width: 18px; height: 18px; } #herramientas .desplegar::after { width: 6px; height: 6px; } }
 
 @media (min-width: 761px) {
   /* El plano ocupa toda la ventana y los controles flotan encima, en islas. */
