@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:">
 <title>Visor de planos PDF</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="estilos.css?v=10">
-<script src="arranque.js?v=10"></script>
+<link rel="stylesheet" href="estilos.css?v=11">
+<script src="arranque.js?v=11"></script>
 </head>
 <body>
 <header id="barra">
   <button id="abrir" class="principal" title="Abrir PDF (Ctrl+O)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9.5A1.5 1.5 0 0 0 19 8h-7l-2-2.5H5A1.5 1.5 0 0 0 3.5 7z"/></svg><span class="txt">Abrir PDF</span></button>
   <span id="nombre"></span>
   <div id="controles" hidden>
+    <button id="verLateral" class="ico" aria-pressed="false" aria-label="Hojas, índice y capas" title="Hojas, índice y capas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/></svg></button>
     <div class="grupo paginas">
       <button id="anterior" class="ico" aria-label="Página anterior" title="Página anterior"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
       <input id="pagina" inputmode="numeric" aria-label="Ir a la página" value="1">
@@ -29,6 +30,7 @@
     </div>
     <button id="buscar" class="ico" aria-label="Buscar texto" title="Buscar texto (Ctrl+F)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
     <button id="verTiempos" class="ico" aria-pressed="false" aria-label="Mostrar tiempos" title="Mostrar tiempos (I)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 3h4"/></svg></button>
+    <button id="masOpciones" class="ico" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones" title="Más: girar, imprimir, imagen, comparar…"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
     <button id="guardar" title="Descargar el PDF con las anotaciones (Ctrl+S)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 16.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-2.5"/></svg><span class="txt">Guardar PDF</span></button>
   </div>
 </header>
@@ -62,6 +64,15 @@
 </div>
 <div id="cuerpo">
   <nav id="herramientas" aria-label="Herramientas" hidden></nav>
+  <aside id="lateral" aria-label="Hojas, índice y capas" hidden>
+    <div class="pestanas" role="tablist">
+      <button data-pestana="hojas" role="tab" aria-selected="true">Hojas</button>
+      <button data-pestana="indice" role="tab" aria-selected="false">Índice</button>
+      <button data-pestana="capas" role="tab" aria-selected="false">Capas</button>
+      <button id="cerrarLateral" class="ico" aria-label="Cerrar el panel" title="Cerrar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="contenidoLateral"></div>
+  </aside>
   <main id="vista">
     <canvas id="lienzo" tabindex="0" aria-label="Documento"></canvas>
     <div id="riel" hidden><div id="pulgar"></div></div>
@@ -71,6 +82,13 @@
       <p>o usa el botón Abrir. El archivo se procesa en tu equipo y no se envía a ningún sitio.</p>
     </section>
     <p id="aviso" role="status" hidden></p>
+    <button id="copiar" hidden></button>
+    <div id="leyenda" hidden>
+      <span><i class="rojo"></i>Solo en <b id="leyendaA"></b></span>
+      <span><i class="azul"></i>Solo en <b id="leyendaB"></b></span>
+      <span><i class="negro"></i>En los dos</span>
+      <button id="dejarComparar">Dejar de comparar</button>
+    </div>
   </main>
   <aside id="panel" aria-label="Mediciones" hidden>
     <div class="cabeza"><h2>Medidas tipo</h2><button id="nuevoTipo">+ Nueva</button></div>
@@ -94,6 +112,7 @@
   <i class="separa"></i>
   <button id="grosores" class="icono" data-icono="grosores" aria-pressed="true" title="Mostrar grosor de línea" aria-label="Mostrar grosor de línea"></button>
   <button id="anotFinas" class="icono" data-icono="anotFinas" aria-pressed="true" title="Anotaciones finas: en pantalla no engordan al acercarte ni tapan el plano (el PDF guardado lleva su grosor)" aria-label="Anotaciones finas"></button>
+  <button id="selTexto" class="icono" data-icono="selTexto" aria-pressed="false" title="Seleccionar texto para copiarlo (Ctrl+C)" aria-label="Seleccionar texto"></button>
   <button id="lupa" class="icono" data-icono="lupa" aria-pressed="false" title="Ampliador que sigue al cursor al marcar puntos" aria-label="Ampliador del cursor"></button>
   <i class="separa"></i>
   <button id="verPanel" class="icono" data-icono="verPanel" aria-pressed="false" title="Mediciones: totales y exportar a Excel" aria-label="Mediciones"></button>
@@ -149,6 +168,8 @@
 </dialog>
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
-<script type="module" src="app.js?v=10"></script>
+<input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
+<img id="impresion" alt="">
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

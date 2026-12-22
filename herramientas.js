@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=10";
+import { PAPEL, PT_M, aSegmento, centro, cota, dentro, dist, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=11";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -48,6 +48,7 @@ const ICONOS = {
   iman: '<path d="M4 20l8-8"/><path d="M12 4h8v8h-8z"/>',
   rastreo: '<path d="M3 12h18M12 3v18" stroke-dasharray="2 2.5"/><path d="M9.5 9.5h5v5h-5z"/>',
   grosores: '<path d="M4 6h16" stroke-width="1"/><path d="M4 12h16" stroke-width="2.6"/><path d="M4 18.5h16" stroke-width="4.4"/>',
+  selTexto: '<path d="M9 4h6M9 20h6M12 4v16"/><path d="M4 9h3M4 15h3M17 9h3M17 15h3" opacity=".45"/>',
   anotFinas: '<path d="M4 20L20 4" stroke-width="1"/><path d="M4 12.5L12.5 4" stroke-width="3.6" opacity=".35"/><path d="M11.5 20L20 11.5" stroke-width="3.6" opacity=".35"/>',
   lupa: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v4M12 13.5v4M6.5 12h4M13.5 12h4"/>',
   verPanel: '<path d="M17 5H7l6 7-6 7h10"/>',
@@ -91,6 +92,7 @@ export function crearHerramientas(v) {
   let detectando = new Map();
   const color = { medir: "#0b5cd5", contar: "#d3222a", dibujar: "#d3222a", resaltar: "#ffe600", detallar: "#f4c84a", tabla: "#0b5cd5" };
   let grosor = 1, grosorDetalle = 2, tam = 9, anchoMarca = 12, cotas = true, grupo = "", grupoConteo = "Elemento";
+  let imprimiendo = false;
   let aumento = 3, forma = "rect", conGuias = true, tamTabla = null, alcance = "hoja";
   // Medidas tipo (como el Tool Chest de Bluebeam): sirven para todos los PDF.
   let catalogo = leer("catalogo", []);
@@ -595,7 +597,7 @@ export function crearHerramientas(v) {
     const veo = fina && a.tipo !== "tabla" ? (a.tipo === "conteo" ? 0.8 : 0.55) : 1;
     for (const t of trazos(a, { giro: g, num, ...efectivos(a, fina), tabla: a.tipo === "tabla" ? datosTabla(a) : undefined })) {
       ctx.save();
-      if (t.t === "Z") {
+      if (t.t === "Z" && imprimiendo) { /* el recuadro ampliado necesita la vista */ } else if (t.t === "Z") {
         const caja = trazar(ctx, t.d, S), [zx, zy] = S(...t.de), [cx, cy] = S(...t.a), d = v.dpr;
         ctx.clip();
         v.conCamara(t.k, zx / d, zy / d, cx / d, cy / d, () => {
@@ -628,6 +630,13 @@ export function crearHerramientas(v) {
       }
       ctx.restore();
     }
+  }
+
+  /** Solo las anotaciones, con su grosor y letra de verdad (para imprimir o
+   *  guardar la hoja como imagen; las lupas de detalle quedan con su marco). */
+  function pintarAnotaciones(ctx, pag) {
+    imprimiendo = true;
+    try { for (const o of lista) if (o.pag === pag) pintarUna(ctx, o, numeros().get(o.id), false); } finally { imprimiendo = false; }
   }
 
   function pintarTodas(ctx) {
@@ -779,7 +788,7 @@ export function crearHerramientas(v) {
    *  (píxeles de pantalla), con la cámara del momento. */
   function nitido(ctx, clave, pag, caja, margen = 0) {
     const [ox, oy] = v.origen(pag), zoom = v.cam.z * v.dpr, [w, h] = v.tam(pag), D = nitidos.get(clave);
-    if (D?.pag === pag) {
+    if (D?.pag === pag && D.vista === v.vista) {
       const k = zoom / D.zoom;
       if (k > 0.25 && k < 4) ctx.drawImage(D.bmp, ox + D.x * k, oy + D.y * k, D.bmp.width * k, D.bmp.height * k);
     }
@@ -788,15 +797,15 @@ export function crearHerramientas(v) {
     const corte = (m) => [Math.max(0, Math.floor(caja[0] - ox - m)), Math.max(0, Math.floor(caja[1] - oy - m)), Math.min(W, Math.ceil(caja[2] - ox + m)), Math.min(H, Math.ceil(caja[3] - oy + m))];
     const [x0, y0, x1, y1] = corte(0);
     if (x1 - x0 < 2 || y1 - y0 < 2 || pidiendo.has(clave)) return;
-    if (D?.pag === pag && D.zoom === zoom && D.finas === v.finas && x0 >= D.x && y0 >= D.y && x1 <= D.x + D.bmp.width && y1 <= D.y + D.bmp.height) return;
-    const [a, b, c, e] = corte(margen), doc = v.doc, finas = v.finas;
+    if (D?.pag === pag && D.zoom === zoom && D.finas === v.finas && D.vista === v.vista && x0 >= D.x && y0 >= D.y && x1 <= D.x + D.bmp.width && y1 <= D.y + D.bmp.height) return;
+    const [a, b, c, e] = corte(margen), doc = v.doc, finas = v.finas, vista = v.vista;
     pidiendo.add(clave);
-    v.geo({ tipo: "pintar", pagina: pag, zoom, x: a, y: b, w: c - a, h: e - b, finas }).then((r) => {
+    v.geo({ tipo: "pintar", pagina: pag, zoom, x: a, y: b, w: c - a, h: e - b, finas, comparar: v.comparando }).then((r) => {
       pidiendo.delete(clave);
       if (!r.bitmap) return;
       if (v.doc !== doc) return r.bitmap.close();
       nitidos.get(clave)?.bmp.close();
-      nitidos.set(clave, { pag, zoom, finas, x: a, y: b, bmp: r.bitmap });
+      nitidos.set(clave, { pag, zoom, finas, vista, x: a, y: b, bmp: r.bitmap });
       v.redibujar();
     });
   }
@@ -1359,7 +1368,8 @@ export function crearHerramientas(v) {
   return {
     get activa() { return herr !== "mano"; },
     menu: abrirMenu,
-    abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, refrescar, terminar,
+    abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, pintarAnotaciones, refrescar, terminar,
+    get herramienta() { return herr; },
     /** true si el doble clic ya ha servido para algo y no debe hacer zoom. */
     dobleClic(x, y) {
       if (herr !== "mano") { if (T[herr].min) enCola(() => terminar()); return true; }

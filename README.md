@@ -6,6 +6,13 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   hallado, dice cuántas veces sale y lleva a cada una con Intro / Mayús+Intro, acercando si la letra es muy pequeña.
 - **Zoom** de 2 % a 30 000 %. En el menú del zoom se elige si la rueda del ratón desplaza (Ctrl+rueda amplía) o amplía
   como en CAD (entonces se desplaza arrastrando con el botón central).
+- **Hojas, índice y capas** en un panel lateral: miniaturas de todas las hojas, el índice (marcadores) del PDF y sus
+  capas de CAD para encenderlas o apagarlas.
+- **Enlaces** del PDF que se pueden pulsar (a otra hoja o a una web, que pregunta antes de abrirse).
+- **Seleccionar y copiar texto** (botón de la barra de abajo o menú «⋯», y Ctrl+C).
+- En el menú «⋯»: **girar la vista** 90° (sin tocar el PDF), **imprimir la hoja** (Ctrl+P), **guardar la hoja o lo que se
+  ve como imagen** PNG, y **comparar con otra revisión** del plano: lo que solo está en este PDF sale en rojo, lo que
+  solo está en el otro en azul y lo que no cambia en negro.
 - **Medir**: distancias, recorridos y áreas. La escala se lee del plano, se elige o se calibra con una medida conocida.
 - **Contar** elementos por grupos, con totales y exportación a Excel (CSV).
 - **Dibujar** líneas, rectángulos, círculos, flechas, texto y a mano alzada, marcando puntos o escribiendo medidas

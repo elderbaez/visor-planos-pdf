@@ -201,3 +201,50 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
   #herramientas hr { width: 1px; height: 24px; margin: 0 3px; }
   #panel { position: absolute; right: 0; top: 0; bottom: 60px; z-index: 1; width: min(264px, 80%); }
 }
+
+/* ---------- Hojas, índice y capas ---------- */
+#lateral { flex: none; display: flex; flex-direction: column; width: 210px; min-height: 0; background: var(--barra); border-right: 1px solid var(--linea); }
+#lateral[hidden] { display: none; }
+#lateral .pestanas { display: flex; align-items: center; gap: 2px; padding: 6px; border-bottom: 1px solid var(--linea); }
+#lateral .pestanas button[role="tab"] { flex: 1; padding: 4px 2px; font-size: 13px; border-color: transparent; }
+#lateral .pestanas button[aria-selected="true"] { border-color: var(--acento); color: var(--acento); }
+#contenidoLateral { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+#contenidoLateral .nada { color: var(--suave); font-size: 13px; }
+.mini { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 6px; margin-bottom: 6px; border-color: transparent; }
+.mini canvas { max-width: 150px; width: 100%; height: auto; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
+.mini span { font-size: 12px; color: var(--suave); }
+.mini.actual { border-color: var(--acento); }
+.mini.actual span { color: var(--acento); font-weight: 600; }
+.entrada { display: block; width: 100%; text-align: left; border-color: transparent; padding: 5px 8px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.capa { display: flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: 13px; }
+.capa input { min-height: 0; }
+.dos { display: flex; gap: 6px; margin-bottom: 8px; }
+.dos button { flex: 1; }
+/* ---------- Enlaces, texto, comparar ---------- */
+#lienzo.enlace { cursor: pointer; }
+#lienzo.texto { cursor: text; }
+#copiar { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 3; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--acento); border-color: var(--acento); color: var(--sobre); box-shadow: 0 2px 10px rgb(0 0 0 / .2); }
+#copiar[hidden], #leyenda[hidden] { display: none; }
+#leyenda { position: absolute; left: 12px; bottom: 12px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: calc(100% - 24px); padding: 8px 12px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 2px 10px rgb(0 0 0 / .15); font-size: 13px; }
+#leyenda b { font-weight: 600; max-width: 22ch; display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+#leyenda i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 2px; vertical-align: -1px; }
+#leyenda .rojo { background: #ff0000; }
+#leyenda .azul { background: #0000ff; }
+#leyenda .negro { background: #000; }
+#archivoComparar { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+/* ---------- Imprimir: solo la hoja preparada ---------- */
+#impresion { display: none; }
+@page horizontal { size: landscape; margin: 8mm; }
+@page vertical { size: portrait; margin: 8mm; }
+@media print {
+  html, body { height: auto; overflow: visible; display: block; padding: 0; background: #fff; }
+  body > *:not(#impresion) { display: none !important; }
+  #impresion { display: block; max-width: 100%; max-height: 100vh; margin: 0 auto; object-fit: contain; }
+  #impresion.horizontal { page: horizontal; }
+  #impresion.vertical { page: vertical; }
+}
+@media (max-width: 760px) {
+  #verLateral { display: none; }
+  #lateral { position: absolute; left: 0; top: 0; bottom: 60px; z-index: 2; width: min(240px, 75%); box-shadow: 2px 0 12px rgb(0 0 0 / .2); }
+  #leyenda { bottom: 70px; }
+}

@@ -90,6 +90,51 @@ export class Motor {
     });
   }
 
+  /** Texto que deja el motor en su salida (tras una llamada que la rellena). */
+  salida(p) { return p >>> 0 ? new TextDecoder().decode(this.mem(p, this.x.largo())) : ""; }
+  static cajas(c) {
+    const v = c.split(" ").map(Number), r = [];
+    for (let i = 0; i + 7 < v.length; i += 8) r.push([[v[i], v[i + 1]], [v[i + 2], v[i + 3]], [v[i + 4], v[i + 5]], [v[i + 6], v[i + 7]]]);
+    return r;
+  }
+  static destino(hoja, y, web) { return +hoja >= 0 ? { hoja: +hoja, y: y === "" ? null : +y } : web ? { web } : null; }
+
+  /** Texto entre los puntos a y b (en puntos del PDF) de la hoja n: { cajas, texto } o null. */
+  seleccion(n, a, b) {
+    const s = this.salida(this.x.seleccion(n, a[0], a[1], b[0], b[1]));
+    if (!s) return null;
+    const i = s.indexOf("\t");
+    return { cajas: Motor.cajas(s.slice(0, i)), texto: s.slice(i + 1) };
+  }
+
+  /** Gira la vista de todas las hojas (0, 90, 180, 270). */
+  girar(grados) { this.x.girar(grados); }
+
+  /** Índice del PDF: [{ nivel, titulo, abierto, destino }]. */
+  indice() {
+    return this.salida(this.x.indice()).split("\n").filter(Boolean).map((l) => {
+      const [nivel, titulo, abierto, hoja, y, web] = l.split("\t");
+      return { nivel: +nivel, titulo, abierto: abierto === "1", destino: Motor.destino(hoja, y, web) };
+    });
+  }
+
+  /** Enlaces de la hoja n: [{ rect: [x0, y0, x1, y1], destino }]. */
+  enlaces(n) {
+    return this.salida(this.x.enlaces(n)).split("\n").filter(Boolean).map((l) => {
+      const [r, hoja, y, web] = l.split("\t");
+      return { rect: r.split(" ").map(Number), destino: Motor.destino(hoja, y, web) };
+    });
+  }
+
+  /** Capas del PDF: [{ num, gen, visible, nombre }]. */
+  capas() {
+    return this.salida(this.x.capas()).split("\n").filter(Boolean).map((l) => {
+      const [num, gen, visible, nombre] = l.split("\t");
+      return { num: +num, gen: +gen, visible: visible === "1", nombre };
+    });
+  }
+  capa(num, gen, visible) { this.x.capa(num, gen, visible ? 1 : 0); }
+
   /** Dónde sale `texto` en la hoja `n`: [{ cajas: [[x,y]×4]…, antes, hallado, despues }]. */
   buscar(n, texto) {
     const b = new TextEncoder().encode(texto);

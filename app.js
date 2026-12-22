@@ -1,6 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=10";
-import { crearBuscador } from "./buscar.js?v=10";
+import { crearHerramientas } from "./herramientas.js?v=11";
+import { crearBuscador } from "./buscar.js?v=11";
+import { crearExtras } from "./extras.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -22,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=10";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=11";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -44,6 +45,8 @@ let desdeZoom = null;        // cuándo se pidió la última vista nítida
 let relojZoom = 0, pendiente = false, sesion = 0, modo = "ancho";
 let siguienteId = 1;
 let archivoActual = null, peticionAbrir = null, geometra = null; // worker de las herramientas
+// Giro de la vista, capas o comparación: al cambiar, todos los mosaicos sobran.
+let vista = 0, comparando = false, tela = null;
 let finas = false, hojaVista = -1;
 const mosaicos = new Map();  // clave -> { bmp, pagina, z, x, y }
 const previas = new Map();   // pagina -> { bmp }
@@ -64,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=10", { type: "module" });
+  const w = new Worker("worker.js?v=11", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -119,9 +122,62 @@ function cerrar() {
   geometra = peticionAbrir = archivoActual = null;
   hojaVista = -1;
   equipo = [];
-  for (const m of [...mosaicos.values(), ...previas.values()]) m.bmp.close();
-  mosaicos.clear(); previas.clear(); enCurso.clear(); fallidas.clear();
+  olvidarMosaicos();
+  fallidas.clear();
+  comparando = false;
   doc = null;
+}
+
+function olvidarMosaicos() {
+  for (const m of [...mosaicos.values(), ...previas.values()]) m.bmp.close();
+  mosaicos.clear(); previas.clear(); enCurso.clear();
+}
+
+/** Lleva un ajuste (giro, capas, comparar) a todas las copias del motor, también
+ *  a las que se abran después, y vuelve a pintar todo. */
+async function ajustarMotores(m) {
+  if (!doc) return [];
+  const { tipo = "ajustes", ...resto } = m;
+  if (tipo === "comparar") peticionAbrir.comparar = resto.archivo ? resto : null;
+  else Object.assign(peticionAbrir, resto);
+  const todos = [...equipo, ...(geometra ? [geometra] : [])];
+  const s = sesion, r = await Promise.all(todos.map((e) => e.pedir({ tipo, ...resto })));
+  if (s !== sesion) return [];
+  vista++;
+  olvidarMosaicos();
+  fallidas.clear();
+  pedirDibujo();
+  return r;
+}
+
+/** Pinta la hoja `p` entera a `s` píxeles por punto en un lienzo nuevo, repartida
+ *  entre las copias del motor. `paso(hechos, total)` informa del avance. */
+async function pintarHojaEntera(p, s, paso) {
+  const w = Math.max(1, Math.round(doc.tam[p * 2] * s)), h = Math.max(1, Math.round(doc.tam[p * 2 + 1] * s));
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, w, h);
+  const L = 2048, trozos = [];
+  for (let y = 0; y < h; y += L) for (let x = 0; x < w; x += L) trozos.push({ x, y, w: Math.min(L, w - x), h: Math.min(L, h - y) });
+  const libres = equipo.filter((e) => e.listo);
+  let hechos = 0, fallo = null;
+  await Promise.all(libres.map(async (e, i) => {
+    for (let k = i; k < trozos.length; k += libres.length) {
+      const t = trozos[k], r = await e.pedir({ tipo: "pintar", pagina: p, zoom: s, ...t, finas, comparar: comparando });
+      if (r.bitmap) { g.drawImage(r.bitmap, t.x, t.y); r.bitmap.close(); } else fallo = r.error || "no se pudo pintar";
+      paso?.(++hechos, trozos.length);
+    }
+  }));
+  if (fallo) throw new Error(fallo);
+  // Las anotaciones encima, como si la pantalla fuera este lienzo a `s` px por punto.
+  const antes = { cam, dpr, tela };
+  cam = { x: 0, y: doc.y[p] + doc.tam[p * 2 + 1] / 2, z: s };
+  dpr = 1;
+  tela = c;
+  try { herr.pintarAnotaciones(g, p); } finally { ({ cam, dpr, tela } = antes); }
+  return c;
 }
 
 async function abrirArchivo(archivo, clave = "") {
@@ -183,7 +239,7 @@ async function abrirArchivo(archivo, clave = "") {
   leerTamanos(s);
 }
 
-async function leerTamanos(s) {
+async function leerTamanos(s, siempre = false) {
   const PASO = 1000;
   for (let desde = 0; desde < doc.n; desde += PASO) {
     const r = await equipo[0].pedir({ tipo: "tamanos", desde, n: Math.min(PASO, doc.n - desde) });
@@ -192,7 +248,7 @@ async function leerTamanos(s) {
     doc.cajas.set(r.cajas, desde * 5);
     let cambia = false;
     for (let i = 0; i < r.v.length; i++) cambia ||= Math.abs(r.v[i] - doc.tam[desde * 2 + i]) > 0.01;
-    if (!cambia) continue;
+    if (!cambia && !siempre) continue;
     // Se conserva el punto de la página que se está mirando.
     const p = paginaEn(cam.y), dy = cam.y - doc.y[p];
     doc.tam.set(r.v, desde * 2);
@@ -340,6 +396,7 @@ function dibujar() {
     if (desdeZoom !== null) { medidas.zoom = performance.now() - desdeZoom; desdeZoom = null; }
   }
   buscador.pintar(ctx);
+  extras.pintar(ctx);
   herr.pintar(ctx);
   barraDeEstado();
 }
@@ -460,13 +517,14 @@ function repartir() {
 }
 
 async function lanzar(e, t) {
-  const s = sesion;
+  const s = sesion, vv = vista;
   e.ocupado = true;
   enCurso.add(t.clave);
   const { pagina, zoom, x, y, w, h, finas } = t;
-  const r = await e.pedir({ tipo: "pintar", pagina, zoom, x, y, w, h, finas });
+  const r = await e.pedir({ tipo: "pintar", pagina, zoom, x, y, w, h, finas, comparar: comparando });
   if (s !== sesion) { r.bitmap?.close(); return; }
   e.ocupado = false;
+  if (vv !== vista) { r.bitmap?.close(); repartir(); return; } // pintado con el giro o las capas de antes
   enCurso.delete(t.clave);
   if (r.bitmap) {
     if (!e.paginas.includes(pagina)) e.paginas = [pagina, ...e.paginas].slice(0, 12);
@@ -558,8 +616,8 @@ const api = {
     return { pag: q, pt: deVista(q, u, v) };
   },
   aPantalla(p, pt) {
-    const [u, v] = enVista(p, pt), s = cam.z * dpr;
-    return [(u - doc.tam[p * 2] / 2 - cam.x) * s + lienzo.width / 2, (doc.y[p] + v - cam.y) * s + lienzo.height / 2];
+    const [u, v] = enVista(p, pt), s = cam.z * dpr, L = tela ?? lienzo;
+    return [(u - doc.tam[p * 2] / 2 - cam.x) * s + L.width / 2, (doc.y[p] + v - cam.y) * s + L.height / 2];
   },
   /** Ejecuta `f` con el zoom ×k y lo que hay en (x, y) llevado a (cx, cy). */
   conCamara(k, x, y, cx, cy, f) {
@@ -568,6 +626,23 @@ const api = {
     try { f(); } finally { cam = antes; }
   },
   get H() { return H; },
+  get vista() { return vista; },
+  get comparando() { return comparando; },
+  set comparando(x) { comparando = x; },
+  get nombre() { return archivoActual?.name ?? ""; },
+  get peticion() { return peticionAbrir; },
+  get herramienta() { return herr.herramienta; },
+  irA, mover, ajustarMotores, pintarHojaEntera,
+  menu: (...a) => herr.menu(...a),
+  caja: (p) => Array.from(doc.cajas.subarray(p * 5, p * 5 + 4)),
+  /** Después de girar: lee los tamaños nuevos y encaja la hoja que se veía. */
+  async rehacerHojas() {
+    const p = paginaActual(), s = sesion;
+    await leerTamanos(s, true);
+    if (s !== sesion) return;
+    if (!modo) modo = "entera";
+    ajustar(p);
+  },
   /** Lleva el punto `pt` de la hoja `p` al centro (y, con `z`, a ese zoom). */
   mirar(p, pt, z) {
     if (z) { cam.z = cota(z, ZOOM_MIN, ZOOM_MAX); nitido = cam.z * dpr; desdeZoom = performance.now(); }
@@ -581,6 +656,7 @@ const api = {
 };
 const herr = crearHerramientas(api);
 const buscador = crearBuscador(api);
+const extras = crearExtras(api);
 
 // Botón "Mostrar grosor de línea", como en CAD: apagado, todo se pinta con el trazo mínimo.
 function verFinas(si) {
@@ -630,6 +706,7 @@ addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passi
 // o la barra espaciadora: siempre mover y ampliar.
 const dedos = new Map();
 let conHerr = null, espacio = false; // puntero que está usando la herramienta
+let conExtra = null, enlace = null, desde = null; // seleccionando texto / tocando un enlace
 const soltarHerr = () => { if (conHerr !== null) { conHerr = null; herr.cancelarGesto(); } };
 lienzo.addEventListener("pointerdown", (e) => {
   if (!doc || (e.pointerType === "mouse" && e.button > 1)) return;
@@ -637,12 +714,17 @@ lienzo.addEventListener("pointerdown", (e) => {
   lienzo.focus({ preventScroll: true });
   try { lienzo.setPointerCapture(e.pointerId); } catch { /* ya se ha soltado */ }
   dedos.set(e.pointerId, [e.offsetX, e.offsetY]);
-  if (dedos.size > 1) soltarHerr();
+  desde = [e.offsetX, e.offsetY];
+  enlace = dedos.size === 1 && e.button === 0 && !herr.activa ? extras.enlaceEn(e.offsetX, e.offsetY) : null;
+  if (dedos.size > 1) { soltarHerr(); conExtra = null; }
+  else if (e.button === 0 && !espacio && extras.abajo(e)) { conExtra = e.pointerId; return; }
   else if (e.button === 0 && !espacio && herr.abajo(e)) { conHerr = e.pointerId; return; }
   lienzo.classList.add("arrastrando");
 });
 lienzo.addEventListener("pointermove", (e) => {
   const antes = dedos.get(e.pointerId);
+  if (conExtra === e.pointerId) return extras.mover(e);
+  if (!antes && doc) lienzo.classList.toggle("enlace", !herr.activa && !extras.textoActivo && !!extras.enlaceEn(e.offsetX, e.offsetY));
   if (doc && (conHerr === e.pointerId || !antes)) herr.mover(e);
   if (!antes) return;
   const ahora = [e.offsetX, e.offsetY];
@@ -657,11 +739,16 @@ lienzo.addEventListener("pointermove", (e) => {
 });
 lienzo.addEventListener("pointerup", (e) => {
   dedos.delete(e.pointerId);
+  if (conExtra === e.pointerId) { conExtra = null; extras.arriba(e); }
+  if (enlace && desde && Math.hypot(e.offsetX - desde[0], e.offsetY - desde[1]) < 6) extras.seguir(enlace);
+  enlace = null;
   if (conHerr === e.pointerId) { conHerr = null; herr.arriba(e); }
   if (!dedos.size) lienzo.classList.remove("arrastrando");
 });
 lienzo.addEventListener("pointercancel", (e) => {
   dedos.delete(e.pointerId);
+  if (conExtra === e.pointerId) conExtra = null;
+  enlace = null;
   if (conHerr === e.pointerId) soltarHerr();
   if (!dedos.size) lienzo.classList.remove("arrastrando");
 });
@@ -724,6 +811,8 @@ addEventListener("keydown", (e) => {
   const c = e.ctrlKey || e.metaKey;
   if (c && e.key.toLowerCase() === "o") { e.preventDefault(); return elegir(); }
   if (c && e.key.toLowerCase() === "f" && doc) { e.preventDefault(); return buscador.abrir(); }
+  if (c && e.key.toLowerCase() === "c" && doc && extras.copiar()) { e.preventDefault(); return; }
+  if (c && e.key.toLowerCase() === "p" && doc) { e.preventDefault(); return extras.imprimir(); }
   if (!doc || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
   if (e.key === " " && herr.activa && e.target === lienzo) { e.preventDefault(); espacio = true; return; }
   if (herr.tecla(e)) return e.preventDefault();
