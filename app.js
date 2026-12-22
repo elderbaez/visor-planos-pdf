@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=19";
-import { crearBuscador } from "./buscar.js?v=19";
-import { crearExtras } from "./extras.js?v=19";
+import { crearHerramientas } from "./herramientas.js?v=20";
+import { crearBuscador } from "./buscar.js?v=20";
+import { crearExtras } from "./extras.js?v=20";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=19";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=20";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=19", { type: "module" });
+  const w = new Worker("worker.js?v=20", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -808,7 +808,7 @@ if (window.visualViewport && TABLETA) {
   let espera = 0, ocupado = false, antes = 1, fallida = 0;
   const devolver = async () => {
     const s = vv.scale;
-    if (ocupado || !(s > 1.02) || !doc || Math.abs(s - fallida) < 0.01) return;
+    if (ocupado || !(s > 1.02) || Math.abs(s - fallida) < 0.01) return; // también sin PDF abierto
     ocupado = true;
     const r = lienzo.getBoundingClientRect();
     const cx = cota(vv.offsetLeft + vv.width / 2 - r.left, 0, r.width), cy = cota(vv.offsetTop + vv.height / 2 - r.top, 0, r.height);
@@ -823,8 +823,8 @@ if (window.visualViewport && TABLETA) {
       diag(`devolver (${nombre})`, `${s.toFixed(2)} → ${a.toFixed(2)} → ${vv.scale.toFixed(2)} ${vuelta ? "SÍ" : "no"}`);
       if (vuelta) break;
     }
-    if (vuelta) zoomEn(cam.z * s, cx, cy);
-    else fallida = vv.scale; // no se reintenta hasta que la escala cambie
+    if (vuelta && doc) zoomEn(cam.z * s, cx, cy);
+    else if (!vuelta) fallida = vv.scale; // no se reintenta hasta que la escala cambie
     ocupado = false;
   };
   const mirar = () => { clearTimeout(espera); espera = setTimeout(devolver, 250); };
