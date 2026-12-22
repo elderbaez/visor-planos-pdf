@@ -280,11 +280,14 @@ export function crearExtras(v) {
     if (!v.doc) return;
     let r;
     try { r = await hojaComoLienzo(); } catch (e) { return v.avisar("No se pudo preparar la hoja: " + e.message, 6000); }
-    const img = $("impresion"), b = await comoBlob(r.c, "image/jpeg", 0.92);
+    // La imagen solo existe mientras se imprime (vacía no pinta nada en la página).
+    let img = $("impresion");
+    if (!img) { img = crear("img"); img.id = "impresion"; img.alt = `Hoja ${r.p + 1} para imprimir`; document.body.append(img); }
+    const b = await comoBlob(r.c, "image/jpeg", 0.92);
     img.className = r.c.width > r.c.height ? "horizontal" : "vertical";
     img.src = URL.createObjectURL(b);
     await img.decode().catch(() => {});
-    const fuera = () => { URL.revokeObjectURL(img.src); img.removeAttribute("src"); removeEventListener("afterprint", fuera); };
+    const fuera = () => { URL.revokeObjectURL(img.src); img.remove(); removeEventListener("afterprint", fuera); };
     addEventListener("afterprint", fuera);
     print();
   }
