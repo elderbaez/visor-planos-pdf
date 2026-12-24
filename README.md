@@ -30,6 +30,10 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   que se lea impreso conviene 28 pt o más (la lista llega a 100 pt).
 - **Rótulos sin montarse**: las medidas de cada tramo van por fuera de la figura y, si chocan con otro rótulo o con
   una línea, buscan el primer hueco libre a lo largo del tramo o un poco más lejos. Igual en pantalla y en el PDF.
+- **Nubes de revisión** (`J` rectangular, `Y` por puntos): con el tamaño de los arcos en milímetros de papel y, si se
+  quiere, una nota unida a la nube con su flecha. En el PDF son nubes de verdad (`/BE /C`, `PolygonCloud`).
+- **Arco por tres puntos** (`Q`): inicio, un punto de la curva y final; da la longitud y el radio, y cuenta en los totales.
+- **Deshacer a medio dibujo**: Ctrl+Z quita el último punto y Ctrl+Y lo devuelve.
 - **Polilíneas que se refieren a sí mismas**: al dibujar una polilínea, un recorrido o un área, el imán se pega a sus
   propios vértices y puntos medios, a la perpendicular y paralela de sus tramos, se alinea en horizontal y vertical con
   sus vértices (sin tener que pasar por ellos) y, con el polar, sigue la prolongación o la perpendicular del último

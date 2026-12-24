@@ -93,6 +93,57 @@ function redondo([x, y], r) {
   ];
 }
 
+/** Arco por tres puntos (inicio, uno de la curva y final): centro, radio, ángulo inicial y
+ *  barrido con signo. Nulo si están en línea recta. */
+export function arcoDe([A, M, B]) {
+  const bx = M[0] - A[0], by = M[1] - A[1], cx = B[0] - A[0], cy = B[1] - A[1], det = 2 * (bx * cy - by * cx);
+  if (Math.abs(det) <= 1e-6 * (bx * bx + by * by + cx * cx + cy * cy)) return null;
+  const b2 = bx * bx + by * by, c2 = cx * cx + cy * cy, x = (cy * b2 - by * c2) / det, y = (bx * c2 - cx * b2) / det;
+  const C = [A[0] + x, A[1] + y], f = (q) => Math.atan2(q[1] - C[1], q[0] - C[0]), giro = (g) => ((g % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const a0 = f(A), total = giro(f(B) - a0);
+  return { C, R: Math.hypot(x, y), a0, barrido: giro(f(M) - a0) <= total ? total : total - 2 * Math.PI };
+}
+export const largoArco = (p) => { const k = p.length > 2 && arcoDe(p); return k ? k.R * Math.abs(k.barrido) : recorrido(p); };
+/** El arco como línea quebrada de `n` tramos (para tocarlo y para sus vértices en el PDF). */
+export function puntosArco(p, n = 48) {
+  const k = p.length > 2 && arcoDe(p);
+  if (!k) return p;
+  return Array.from({ length: n + 1 }, (_, i) => { const f = k.a0 + (k.barrido * i) / n; return [k.C[0] + k.R * Math.cos(f), k.C[1] + k.R * Math.sin(f)]; });
+}
+/** Trazado de un arco de centro C, en curvas de 45° como mucho. */
+function curva({ C, R, a0, barrido }, sigue) {
+  const n = Math.max(1, Math.ceil(Math.abs(barrido) / (Math.PI / 4) - 1e-9)), g = barrido / n, k = (4 / 3) * Math.tan(g / 4) * R;
+  const en = (f) => [C[0] + R * Math.cos(f), C[1] + R * Math.sin(f)], r = sigue ? [] : [["m", ...en(a0)]];
+  for (let i = 0; i < n; i++) {
+    const f0 = a0 + g * i, f1 = f0 + g, P = en(f0), Q = en(f1);
+    r.push(["c", P[0] - k * Math.sin(f0), P[1] + k * Math.cos(f0), Q[0] + k * Math.sin(f1), Q[1] - k * Math.cos(f1), ...Q]);
+  }
+  return r;
+}
+
+/** Nubes de revisión: rectangular (dos esquinas) o por puntos. */
+export const esNube = (a) => a.tipo === "nube" || a.tipo === "nubep";
+export const contornoNube = (a) => (a.tipo === "nube" ? esquinas(a.pts) : a.pts);
+/** Los arcos de una nube: cada uno por sus dos extremos y su punto más saliente. */
+export function arcosNube(a) {
+  const q = contornoNube(a), r = [];
+  let s = 0;
+  for (let i = 0, j = q.length - 1; i < q.length; j = i++) s += q[j][0] * q[i][1] - q[i][0] * q[j][1];
+  const fuera = s < 0 ? -1 : 1, saca = 0.5 * Math.tan(Math.PI / 6); // arcos de 120°
+  for (let i = 0; i < q.length; i++) {
+    const A = q[i], B = q[(i + 1) % q.length], l = dist(A, B), n = Math.max(1, Math.round(l / a.arco));
+    if (l < 1e-6) continue;
+    const en = (t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], h = (saca / n) * fuera;
+    for (let k = 0; k < n; k++) {
+      const m = en((k + 0.5) / n);
+      r.push([en(k / n), [m[0] + (B[1] - A[1]) * h, m[1] - (B[0] - A[0]) * h], en((k + 1) / n)]);
+    }
+  }
+  return r;
+}
+/** Punto de la nube al que apunta la flecha de su nota: el saliente más cercano a `q`. */
+export const bordeNube = (a, q) => arcosNube(a).reduce((m, [, x]) => (!m || dist(x, q) < dist(m, q) ? x : m), null) ?? a.pts[0];
+
 /** Rectángulo de esquinas redondeadas (radio `k`). */
 function redondeado([x0, y0, x1, y1], k) {
   k = Math.min(k, (x1 - x0) / 2, (y1 - y0) / 2);
@@ -344,6 +395,26 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       if (a.cotas) lados(p);
       break;
     }
+    case "arco": {
+      const k = p.length > 2 ? arcoDe(p) : null, q = puntosArco(p);
+      P(k ? curva(k) : camino(p));
+      for (const x of [p[0], p[p.length - 1]]) P(redondo(x, w * 1.6), { trazo: null, relleno: c });
+      if (p.length < 3 || !a.cotas) break;
+      if (!k) { rotulo(p[0], p[2], largo(largoArco(p), e)); break; }
+      // Rótulo por fuera, en la tangente del punto medio de la curva.
+      figura(q);
+      centroFig = k.C;
+      const f = k.a0 + k.barrido / 2, m = [k.C[0] + k.R * Math.cos(f), k.C[1] + k.R * Math.sin(f)], t = [-Math.sin(f) * k.R * 0.5, Math.cos(f) * k.R * 0.5];
+      rotulo([m[0] - t[0], m[1] - t[1]], [m[0] + t[0], m[1] + t[1]], `${largo(largoArco(p), e)} (R ${largo(k.R, e)})`);
+      break;
+    }
+    case "nube":
+    case "nubep": {
+      const d = [];
+      for (const x of arcosNube(a)) { const k = arcoDe(x); if (k) d.push(...curva(k, d.length > 0)); }
+      if (d.length) P([...d, ["h"]]);
+      break;
+    }
     case "area":
       P(camino(p, true), { relleno: c, trazo: null, alfa: 0.15 });
       P(camino(p, true));
@@ -475,6 +546,7 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
 export function valor(a) {
   const e = a.escala ?? PAPEL;
   if (a.tipo === "distancia" || a.tipo === "cadena") return { v: recorrido(a.pts) * e.porPt, u: e.unidad };
+  if (a.tipo === "arco") return { v: largoArco(a.pts) * e.porPt, u: e.unidad };
   if (a.tipo === "area") return { v: areaDe(a.pts) * e.porPt ** 2, u: e.unidad + "²", per: recorrido(a.pts, true) * e.porPt };
   return { v: 1, u: "ud" };
 }

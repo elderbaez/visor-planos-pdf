@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=27">
-<script src="arranque.js?v=27"></script>
+<link rel="stylesheet" href="estilos.css?v=28">
+<script src="arranque.js?v=28"></script>
 </head>
 <body>
 <header id="barra">
@@ -69,6 +69,8 @@
     <label><input id="guias" type="checkbox" checked> <span>Guías</span></label>
   </div>
   <span id="campoTabla" class="segmentos texto" role="group" aria-label="Qué suma la tabla" hidden><button id="tablaHoja" title="Sumar lo medido en esta hoja">Esta hoja</button><button id="tablaTodas" title="Sumar lo medido en todo el documento">Todas</button></span>
+  <label id="campoArco" hidden title="Tamaño de los arcos de la nube, en el papel">Arcos <select id="tamArco"></select></label>
+  <label id="campoNota" hidden title="Al terminar la nube, marca dónde va su texto y escríbelo"><input id="conNota" type="checkbox"> <span>Con nota</span></label>
   <label id="campoCotas" hidden title="Medidas de cada tramo (Mayús+C)"><input id="cotas" type="checkbox" checked> <span>Cotas</span></label>
   <label id="campoDesfase" hidden title="Tras los dos extremos, un tercer punto dice dónde va la línea de cota (Mayús+D)"><input id="desfase" type="checkbox"> <span>Cota desplazada</span></label>
   <button id="editarTexto" hidden title="Editar el texto (Intro)">Editar texto</button>
@@ -202,6 +204,6 @@
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=27"></script>
+<script type="module" src="app.js?v=28"></script>
 </body>
 </html>

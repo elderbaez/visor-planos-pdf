@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, cajaFija, cajaTexto, centro, cota, dentro, desfaseHasta, directriz, dist, esCaja, lineaDeCota, esquinas, lupaDe, numero, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=27";
+import { PAPEL, PT_M, aSegmento, bordeNube, cajaFija, cajaTexto, centro, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, largoArco, lineaDeCota, esquinas, lupaDe, numero, puntosArco, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=28";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -10,6 +10,7 @@ const T = {
   seltexto: { n: "Seleccionar texto", k: "s", pista: "Arrastra sobre el texto para seleccionarlo y copiarlo." },
   distancia: { n: "Distancia", k: "d", clase: "medir", max: 2, pista: "Marca los dos extremos." },
   cadena: { n: "Recorrido de varios tramos", k: "c", clase: "medir", min: 2, pista: "Marca cada vértice y termina con Intro." },
+  arco: { n: "Arco por tres puntos", k: "q", clase: "medir", max: 3, pista: "Marca el inicio, un punto de la curva y el final." },
   area: { n: "Área y perímetro", k: "a", clase: "medir", min: 3, pista: "Marca el contorno y cierra en el primer punto." },
   conteo: { n: "Contar elementos", k: "n", clase: "contar", max: 1, pista: "Ponle nombre y toca cada elemento." },
   tabla: { n: "Tabla de totales", k: "k", clase: "tabla", max: 1, sinLupa: true, pista: "Toca donde quieras la esquina de arriba a la izquierda de la tabla." },
@@ -21,14 +22,16 @@ const T = {
   lapiz: { n: "Lápiz", k: "b", clase: "dibujar", libre: true, pista: "Dibuja a mano alzada." },
   texto: { n: "Texto", k: "t", clase: "dibujar", pista: "Toca donde quieras escribir, o arrastra para darle ancho al cuadro." },
   llamada: { n: "Texto con directriz", k: "e", clase: "dibujar", max: 2, pista: "Marca a qué apunta la flecha y luego dónde va el texto." },
+  nube: { n: "Nube de revisión", k: "j", clase: "dibujar", max: 2, caja: true, sinLupa: true, pista: "Arrastra alrededor de lo que hay que revisar." },
+  nubep: { n: "Nube por puntos", k: "y", clase: "dibujar", min: 3, sinLupa: true, pista: "Marca el contorno y cierra en el primer punto." },
   marcador: { n: "Marcador fluorescente", k: "h", clase: "resaltar", libre: true, pista: "Pasa el marcador por encima." },
   resalte: { n: "Resaltar una zona", k: "x", clase: "resaltar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona." },
   detalle: { n: "Lupa de detalle", k: "z", clase: "detallar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona que quieres ampliar." },
   calibrar: { n: "Calibrar", clase: "medir", max: 2, pista: "Marca los extremos de una medida que conozcas." },
 };
-const GRUPOS = [["mano", "seltexto"], ["distancia", "cadena", "area"], ["conteo", "tabla"], ["linea", "polilinea", "flecha", "lapiz"], ["rect", "circulo"], ["texto", "llamada"], ["marcador", "resalte"], ["detalle"]];
+const GRUPOS = [["mano", "seltexto"], ["distancia", "cadena", "arco", "area"], ["conteo", "tabla"], ["linea", "polilinea", "flecha", "lapiz"], ["rect", "circulo"], ["texto", "llamada"], ["nube", "nubep"], ["marcador", "resalte"], ["detalle"]];
 const SEPARA = new Set([1, 3, 6]); // raya antes de estos grupos
-const ORDEN = ["mano", "seltexto", "", "distancia", "cadena", "area", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "llamada", "", "marcador", "resalte", "", "detalle"];
+const ORDEN = ["mano", "seltexto", "", "distancia", "cadena", "arco", "area", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "llamada", "", "nube", "nubep", "marcador", "resalte", "", "detalle"];
 // Un solo juego de iconos: rejilla de 24, trazo de 1,6 con puntas redondas, sin
 // rellenos ni transparencias (solo puntos pequeños donde hacen falta).
 const pto = (x, y, r = 1.15) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
@@ -38,6 +41,7 @@ const ICONOS = {
   seltexto: '<path d="M9 4.5c1.8 0 3 .9 3 2.6v9.8c0 1.7 1.2 2.6 3 2.6M15 4.5c-1.8 0-3 .9-3 2.6M9 19.5c1.8 0 3-.9 3-2.6M10 12h4"/>',
   distancia: '<path d="M4 8v8M20 8v8M4 12h16M7 10l-3 2 3 2M17 10l3 2-3 2"/>',
   cadena: `<path d="M4.5 17.5l5-9 5 6 5-8"/>${pto(4.5, 17.5, 1.9)}${pto(9.5, 8.5, 1.9)}${pto(14.5, 14.5, 1.9)}${pto(19.5, 6.5, 1.9)}`,
+  arco: `<path d="M5 16.5a7 7 0 0 1 14 0"/>${pto(5, 16.5, 1.9)}${pto(12, 9.5, 1.9)}${pto(19, 16.5, 1.9)}`,
   area: '<path d="M4.5 19.5v-15h8v6h7v9z"/><path d="M8 16.5l3.5-3.5M12.5 17l3-3"/>',
   conteo: '<circle cx="12" cy="12" r="8"/><path d="M10.4 9.6L12.6 8v8"/>',
   tabla: '<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16M4 14.5h16M10 10v9"/>',
@@ -50,6 +54,8 @@ const ICONOS = {
   lapiz: '<path d="M14.5 5.5l4 4L9 19H5v-4z"/><path d="M12.5 7.5l4 4"/>',
   texto: '<path d="M5.5 7.5v-2h13v2M12 5.5v13M9.5 18.5h5"/>',
   llamada: '<rect x="11" y="4.5" width="9" height="7" rx="1"/><path d="M11.5 11L5 19M5 19l.4-3.3M5 19l3.1-1.3"/>',
+  nube: '<path d="M5.5 7.5a2.6 2.6 0 0 1 4.33 0a2.6 2.6 0 0 1 4.33 0a2.6 2.6 0 0 1 4.33 0a2.6 2.6 0 0 1 0 4.5a2.6 2.6 0 0 1 0 4.5a2.6 2.6 0 0 1 -4.33 0a2.6 2.6 0 0 1 -4.33 0a2.6 2.6 0 0 1 -4.33 0a2.6 2.6 0 0 1 0 -4.5a2.6 2.6 0 0 1 0 -4.5z"/>',
+  nubep: '<path d="M5.5 15A3.3 3.3 0 0 1 6 9.5A3.3 3.3 0 0 1 11 6.2A3.3 3.3 0 0 1 16.5 7.5A3.3 3.3 0 0 1 19 12.5A3.3 3.3 0 0 1 15.5 17.5A3.3 3.3 0 0 1 10 18.2A3.3 3.3 0 0 1 5.5 15z"/>',
   marcador: '<path d="M9.5 14.5l-3 3V19h4l2-2"/><path d="M9.5 14.5L16 5l3.5 2.4L13 17z"/><path d="M4 21h16"/>',
   resalte: '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="M4 12l6-6M4.5 17.5L16 6M10 18l8-8"/>',
   detalle: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5M10.5 8v5M8 10.5h5"/>',
@@ -98,12 +104,12 @@ const ICONOS = {
 };
 export const icono = (n) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
 
-const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText", detalle: "Stamp", tabla: "FreeText" };
-const NOMBRE = { distancia: "Distancia", cadena: "Recorrido", area: "Área", conteo: "Conteo" };
-const CON_COTAS = ["cadena", "area", "linea", "polilinea", "rect", "circulo"];
+const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", arco: "PolyLine", nube: "PolygonCloud", nubep: "PolygonCloud", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText", detalle: "Stamp", tabla: "FreeText" };
+const NOMBRE = { distancia: "Distancia", cadena: "Recorrido", arco: "Arco", area: "Área", conteo: "Conteo" };
+const CON_COTAS = ["cadena", "arco", "area", "linea", "polilinea", "rect", "circulo"];
 const A_MANO = ["lapiz", "marcador"];
 // Familia de una medición: las medidas tipo y los totales se agrupan por ella.
-const familia = (t) => (t === "area" ? "area" : t === "conteo" ? "cont" : t === "distancia" || t === "cadena" ? "lin" : null);
+const familia = (t) => (t === "area" ? "area" : t === "conteo" ? "cont" : ["distancia", "cadena", "arco"].includes(t) ? "lin" : null);
 const estrecha = () => matchMedia("(max-width: 760px)").matches;
 
 const $ = (id) => document.getElementById(id);
@@ -133,6 +139,8 @@ export function crearHerramientas(v) {
   let desplazar = leer("desplazar", false); // cota desplazada: un tercer punto para la línea de cota
   let grosor = 1, grosorDetalle = 2, tam = 9, anchoMarca = 12, cotas = true, grupo = "", grupoConteo = "Elemento";
   let imprimiendo = false;
+  let tamArco = null, conNota = leer("conNota", false); // nubes: tamaño de los arcos (puntos) y si llevan nota
+  let quitados = null; // puntos quitados con Ctrl+Z de lo que se dibuja, para rehacerlos
   let aumento = 3, forma = "rect", conGuias = true, tamTabla = null, alcance = "hoja";
   // Estilo de las notas de texto nuevas: el último que se usó.
   let estilo = { alin: 0, borde: null, grosor: 1, fondo: "#ffffff", opac: 1, ...leer("estiloTexto", {}) };
@@ -175,17 +183,20 @@ export function crearHerramientas(v) {
   function poner(nueva) {
     pasado.push(lista);
     if (pasado.length > 200) pasado.shift();
-    futuro = [];
+    futuro = []; quitados = null;
     lista = nueva;
     if (sel && !lista.some((a) => a.id === sel)) sel = null;
     cambiado();
   }
   function deshacer() {
     if (curso?.pts.length) {
-      curso.pts.pop();
-      if (!curso.pts.length) curso = null;
+      const a = curso, q = a.pts.pop();
+      if (!a.libre) quitados = { a, pts: [...(quitados?.a === a ? quitados.pts : []), q] };
+      delete a.colocando; // la cota desplazada vuelve a pedir su segundo punto
+      if (!a.pts.length) curso = null;
       return refrescar();
     }
+    quitados = null;
     if (!pasado.length) return;
     futuro.push(lista);
     lista = pasado.pop();
@@ -193,7 +204,15 @@ export function crearHerramientas(v) {
     cambiado();
   }
   function rehacer() {
-    if (!futuro.length) return;
+    if (quitados && (!curso || curso === quitados.a)) {
+      // A medio dibujar: vuelve el último punto quitado.
+      const a = (curso = quitados.a);
+      a.pts.push(quitados.pts.pop());
+      if (!quitados.pts.length) quitados = null;
+      if (a.tipo === "distancia" && desplazar && a.pts.length === 2) a.colocando = true;
+      return refrescar();
+    }
+    if (curso || !futuro.length) return;
     pasado.push(lista);
     lista = futuro.pop();
     sel = null;
@@ -271,7 +290,7 @@ export function crearHerramientas(v) {
     herr = h;
     const gi = delGrupo(h);
     if (gi >= 0 && enGrupo[gi] !== h) { enGrupo[gi] = h; enseñar(gi, h); anotar("grupos", enGrupo); }
-    curso = gesto = cursor = null;
+    curso = gesto = cursor = quitados = null;
     rastro = []; paralela = null;
     if (h !== "mano") sel = null;
     const m = tipoDe(grupo, null);
@@ -284,14 +303,19 @@ export function crearHerramientas(v) {
     refrescar();
   }
 
-  function nueva(p, pts) {
+  const elegidaEnBarra = () => herr;
+  /** Punta de la directriz de un texto a medio poner; si es la nota de una nube, en su borde. */
+  const puntaDe = (a, q) => (a.nube ? bordeNube(a.nube, q) : a.pts[0]);
+
+  function nueva(p, pts, herr = elegidaEnBarra()) {
     const k = T[herr].clase, a = { id: 0, tipo: herr, pag: p, pts, color: color[k], grosor, tam };
     if (herr === "marcador") a.grosor = anchoMarca;
     if (herr === "detalle") Object.assign(a, { grosor: grosorDetalle, aumento, forma, guias: conGuias });
     if (herr === "distancia") a.desfase = 0;
     if (herr === "tabla") Object.assign(a, { tam: tamTabla ?? tamDeTabla(p), alcance, grosor: 1 });
     if (herr === "texto" || herr === "llamada") Object.assign(a, { texto: "", alin: estilo.alin, borde: estilo.borde, grosor: estilo.grosor, fondo: estilo.fondo, opac: estilo.opac, giro: v.giro(p) });
-    if (k === "medir" || k === "dibujar") a.escala = escalaDe(p);
+    if (esNube(a)) a.arco = tamArco ?? arcoDeHoja(p);
+    else if (k === "medir" || k === "dibujar") a.escala = escalaDe(p);
     if (k === "medir") a.grupo = grupo;
     if (herr === "conteo") a.grupo = grupoConteo;
     if (CON_COTAS.includes(herr)) a.cotas = cotas;
@@ -314,8 +338,8 @@ export function crearHerramientas(v) {
     if (a.tipo === "llamada") {
       // Texto con directriz: una nota de texto con `punta`. El cuadro se apoya en el
       // segundo punto por el lado de la flecha.
-      const [punta, q] = a.pts, g = a.giro, x = Math.cos(g) * (q[0] - punta[0]) + Math.sin(g) * (q[1] - punta[1]);
-      return escribir({ ...a, tipo: "texto", punta, pts: [q], auto: true }, false, { pt: q, lado: x >= 0 ? "izq" : "der" });
+      const { nube, ...b } = a, q = a.pts[1], punta = puntaDe(a, q), g = a.giro, x = Math.cos(g) * (q[0] - punta[0]) + Math.sin(g) * (q[1] - punta[1]);
+      return escribir({ ...b, tipo: "texto", punta, pts: [q], auto: true }, false, { pt: q, lado: x >= 0 ? "izq" : "der" });
     }
     if (a.tipo === "texto") {
       // Arrastrando, el cuadro tiene ancho fijo; con un toque, el del texto.
@@ -331,6 +355,12 @@ export function crearHerramientas(v) {
     }
     a.id = id++;
     poner([...lista, a]);
+    if (esNube(a) && conNota) {
+      // La nota de la nube: queda por marcar dónde va su texto.
+      curso = { ...nueva(a.pag, [centro(contornoNube(a))], "llamada"), nube: a };
+      delete curso.escala;
+      refrescar();
+    }
   }
 
   // ---------- Notas de texto: se escriben sobre el plano ----------
@@ -509,9 +539,11 @@ export function crearHerramientas(v) {
     const a = curso, u = a.pts[a.pts.length - 1];
     if (a.colocando) { a.desfase = desfaseHasta(a.pts, pt); acabar(a); return refrescar(); }
     if (u && dist(u, pt) * v.cam.z < 2) return;
-    if (a.tipo === "area" && a.pts.length >= 3 && dist(a.pts[0], pt) * v.cam.z < 12) return terminar();
+    if (["area", "nubep"].includes(a.tipo) && a.pts.length >= 3 && dist(a.pts[0], pt) * v.cam.z < 12) return terminar();
+    if (a.tipo === "arco" && a.pts.length === 2 && dist(a.pts[0], pt) * v.cam.z < 2) return;
     if (["polilinea", "cadena"].includes(a.tipo) && a.pts.length >= 3 && dist(a.pts[0], pt) * v.cam.z < 2) return cerrar();
     a.pts.push(pt);
+    quitados = null;
     // Cota desplazada: falta el punto por el que pasa la línea de cota.
     if (a.tipo === "distancia" && desplazar && a.pts.length === 2) { a.colocando = true; return refrescar(); }
     if (a.pts.length >= (T[a.tipo].max ?? Infinity)) acabar(a);
@@ -521,8 +553,8 @@ export function crearHerramientas(v) {
   /** Cierra la polilínea, el recorrido o el área que se está dibujando (tecla C). */
   function cerrar() {
     const a = curso;
-    if (!a || !["polilinea", "cadena", "area"].includes(a.tipo) || a.pts.length < 3) return false;
-    if (a.tipo !== "area" && dist(a.pts[0], a.pts[a.pts.length - 1]) > 1e-6) a.pts.push([...a.pts[0]]);
+    if (!a || !["polilinea", "cadena", "area", "nubep"].includes(a.tipo) || a.pts.length < 3) return false;
+    if (!["area", "nubep"].includes(a.tipo) && dist(a.pts[0], a.pts[a.pts.length - 1]) > 1e-6) a.pts.push([...a.pts[0]]);
     terminar();
     return true;
   }
@@ -533,7 +565,7 @@ export function crearHerramientas(v) {
   // dibujo; orto y polar fijan la dirección desde el último punto, y el rastreo
   // alinea con puntos del dibujo por los que se ha pasado.
   const SIN_DIRECCION = ["rect", "resalte", "detalle", "conteo", "texto", "tabla"];
-  const precisa = () => !T[herr].libre && !["resaltar", "contar", "detallar", "tabla"].includes(T[herr].clase) && herr !== "texto";
+  const precisa = () => !T[herr].libre && !["resaltar", "contar", "detallar", "tabla"].includes(T[herr].clase) && !["texto", "nube", "nubep"].includes(herr);
   const angulo = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 
   /** Tramos rectos de una anotación (para punto medio, perpendicular y paralelo). */
@@ -552,6 +584,10 @@ export function crearHerramientas(v) {
     return dist(q, o) < 1e-6 ? null : q;
   }
 
+  /** Punto desde el que van orto, polar y la medida escrita: el último; en un arco, su
+   *  inicio (así el final sale recto con él) y nada para el punto de la curva. */
+  const origen = (a) => (a?.tipo === "arco" ? (a.pts.length === 2 ? a.pts[0] : null) : a?.pts[a.pts.length - 1]);
+
   /** Punto de la hoja bajo (x, y), pegado al dibujo si procede. `espera`: ms que
    *  se le dan al imán; en un plano enorme, la primera vez necesita más de uno. */
   async function apuntar(x, y, tactil, espera = 400) {
@@ -563,7 +599,7 @@ export function crearHerramientas(v) {
     const movida = gesto?.id && lista.find((a) => a.id === gesto.id);
     if (movida ? ["detalle", "tabla"].includes(movida.tipo) || gesto.vertice == null : !precisa()) return plano;
     const r = (tactil ? 22 : 12) / v.cam.z, tol = r * 0.6;
-    const base = SIN_DIRECCION.includes(herr) || curso?.colocando ? null : curso?.pts[curso.pts.length - 1];
+    const base = SIN_DIRECCION.includes(herr) || curso?.colocando ? null : origen(curso);
     const fijo = !!base && orto !== mayus; // orto (o Mayús) manda sobre polar
     let linea = null, seg = null; // seg: la línea más cercana al cursor (perpendicular y paralelo)
     const cerca1 = (a, b) => { const d = aSegmento(pt, a, b); if (d < r && (!seg || d < seg.d)) seg = { d, s: [a, b] }; };
@@ -571,7 +607,7 @@ export function crearHerramientas(v) {
       // Primero los vértices y puntos medios de las propias anotaciones.
       let m = null, mt = 0, dm = r * 0.8;
       for (const a of lista) {
-        if (a.pag !== pag || a.id === gesto?.id || A_MANO.includes(a.tipo) || a.tipo === "detalle") continue;
+        if (a.pag !== pag || a.id === gesto?.id || A_MANO.includes(a.tipo) || a.tipo === "detalle" || esNube(a)) continue;
         if (tipos & 1) for (const q of a.tipo === "rect" ? esquinas(a.pts) : a.pts) {
           const d = dist(q, pt);
           if (d < dm) { dm = d; m = q; mt = 0; }
@@ -873,8 +909,8 @@ export function crearHerramientas(v) {
       return aSegmento(q, C, D) < r || aSegmento(q, p[0], C) < r || aSegmento(q, p[1], D) < r;
     }
     if (a.tipo === "area" && dist(centro(p), q) < tm * 1.5) return true;
-    const cierra = a.tipo === "area" || a.tipo === "rect", k = a.tipo === "rect" ? esquinas(p) : p;
-    const e = r + (a.tipo === "marcador" ? a.grosor / 2 : 0);
+    const cierra = ["area", "rect", "nube", "nubep"].includes(a.tipo), k = a.tipo === "rect" ? esquinas(p) : esNube(a) ? contornoNube(a) : a.tipo === "arco" ? puntosArco(p) : p;
+    const e = r + (a.tipo === "marcador" ? a.grosor / 2 : esNube(a) ? a.arco * 0.3 : 0);
     if (k.length === 1) return dist(k[0], q) < e;
     for (let i = 1; i < k.length + (cierra ? 1 : 0); i++) if (aSegmento(q, k[i - 1], k[i % k.length]) < e) return true;
     return false;
@@ -998,7 +1034,7 @@ export function crearHerramientas(v) {
     if (pts.length < 2 && !curso.libre) return;
     // Lo que se está dibujando, siempre fino y a media transparencia: hay que ver
     // bien el plano para seguirlo y pinchar sus puntos.
-    const vista = curso.tipo === "llamada" ? { ...curso, tipo: "flecha", pts: [pts[1], pts[0]] } : curso.colocando ? { ...curso, desfase: cursor?.pag === curso.pag ? desfaseHasta(curso.pts, cursor.pt) : 0 } : curso.tipo === "detalle" ? colocar({ ...curso, pts }) : curso.tipo === "texto" ? { ...curso, pts, auto: false, borde: curso.borde ?? "#7b8794" } : { ...curso, pts };
+    const vista = curso.tipo === "llamada" ? { ...curso, tipo: "flecha", pts: [pts[1], puntaDe(curso, pts[1])] } : curso.colocando ? { ...curso, desfase: cursor?.pag === curso.pag ? desfaseHasta(curso.pts, cursor.pt) : 0 } : curso.tipo === "detalle" ? colocar({ ...curso, pts }) : curso.tipo === "texto" ? { ...curso, pts, auto: false, borde: curso.borde ?? "#7b8794" } : { ...curso, pts };
     pintarUna(ctx, vista, undefined, true, curso.tipo === "detalle" ? 1 : 0.45);
   }
 
@@ -1202,13 +1238,20 @@ export function crearHerramientas(v) {
     return sujetar({ ...a, pts: [a.pts[0], a.pts[1], v.deVista(a.pag, ...pos)] });
   }
 
+  // ---------- Nubes de revisión ----------
+
+  // Tamaño de los arcos, en milímetros de papel. De entrada, según el tamaño de la hoja.
+  const ARCOS = [2, 3, 5, 8, 12, 20], MM = 72 / 25.4;
+  const masCerca = (x) => ARCOS.reduce((m, y) => (Math.abs(y - x) < Math.abs(m - x) ? y : m));
+  const arcoDeHoja = (p) => masCerca(Math.max(...v.tam(p)) / MM / 70) * MM;
+
   // ---------- Medida escrita, como en CAD ----------
 
   /** "3,5" en la dirección del cursor · "3,5<45" con ángulo · "4x3" en cada eje. */
   function escrita() {
     const s = $("medida").value.trim().toLowerCase().replace(/,/g, ".");
     if (!s || !curso?.pts.length) return false;
-    const a = curso, u = a.pts[a.pts.length - 1], g = v.giro(a.pag), k = 1 / a.escala.porPt, [co, si] = [Math.cos(g), Math.sin(g)];
+    const a = curso, u = origen(a) ?? a.pts[0], g = v.giro(a.pag), k = 1 / a.escala.porPt, [co, si] = [Math.cos(g), Math.sin(g)];
     // Lo que se escribe va en las direcciones en que se ve la hoja.
     const punto = (x, y) => [u[0] + (x * co - y * si) * k, u[1] + (x * si + y * co) * k];
     const [dx, dy] = cursor?.pag === a.pag ? [cursor.pt[0] - u[0], cursor.pt[1] - u[1]] : [co, si];
@@ -1244,6 +1287,7 @@ export function crearHerramientas(v) {
     if (c || e.altKey) return false;
     if (e.key === "Escape") {
       rastro = []; paralela = null;
+      quitados = null;
       if (curso) { curso = null; $("medida").value = ""; refrescar(); }
       else if (sel) { sel = null; refrescar(); }
       else if (herr !== "mano") elegir("mano");
@@ -1275,8 +1319,8 @@ export function crearHerramientas(v) {
     const L = [], n = numeros(), N = (x) => +x.toFixed(3);
     for (const a of lista) {
       const e = a.escala ?? PAPEL, g = v.giro(a.pag), tb = a.tipo === "tabla" ? datosTabla(a) : undefined;
-      const pts = a.tipo === "resalte" ? esquinas(a.pts) : tb ? tablaDe(a, tb, g).esquinas : a.pts;
-      const texto = tb ? tb.filas.map((f) => `${f.nombre}: ${f.x}`).join(" · ") : a.texto;
+      const pts = a.tipo === "resalte" ? esquinas(a.pts) : tb ? tablaDe(a, tb, g).esquinas : esNube(a) ? contornoNube(a) : a.tipo === "arco" ? puntosArco(a.pts) : a.pts;
+      const texto = tb ? tb.filas.map((f) => `${f.nombre}: ${f.x}`).join(" · ") : a.tipo === "arco" ? `${a.grupo || "Arco"}: ${numero(largoArco(a.pts) * e.porPt, e.unidad)} ${e.unidad}` : a.texto;
       L.push(["A", a.pag, SUBTIPO[a.tipo], rgb(a.color), limpio(texto), limpio(a.grupo), NOMBRE[a.tipo] ? a.tipo : "-", e.porPt, e.unidad, e.nombre, n.get(a.id) ?? 0, pts.flat().map(N).join(",")]);
       for (const t of trazos(a, { giro: g, num: n.get(a.id), tabla: tb })) {
         if (t.t === "P") L.push(["P", t.trazo ? rgb(t.trazo) : "-", N(t.w), t.dash ? t.dash.map(N).join(",") : "-", t.relleno ? rgb(t.relleno) : "-", t.alfa, t.mult ? 1 : 0, t.d.map(([o, ...q]) => [o, ...q.map(N)].join(" ")).join(" ")]);
@@ -1576,6 +1620,9 @@ export function crearHerramientas(v) {
     if (s?.tipo === "distancia") sustituir({ ...s, desfase: e.checked ? s.tam * 3 : 0 });
     else refrescar();
   });
+  $("tamArco").replaceChildren(...ARCOS.map((x) => new Option(`${x} mm`, x)));
+  alCambiar("tamArco", (e, s) => { tamArco = +e.value * MM; if (s && esNube(s)) sustituir({ ...s, arco: tamArco }); });
+  alCambiar("conNota", (e) => { conNota = e.checked; anotar("conNota", conNota); refrescar(); });
   alCambiar("cotas", (e, s) => { cotas = e.checked; if (s) sustituir({ ...s, cotas }); });
   $("grupo").onchange = (e) => {
     const g = e.target.value.trim(), s = elegida(), ct = tipoActual() === "conteo";
@@ -1685,10 +1732,10 @@ export function crearHerramientas(v) {
     const poner = (n, x) => $(n).setAttribute("aria-pressed", String(x));
     for (const b of barra.querySelectorAll("[data-h]")) b.setAttribute("aria-pressed", String(b.dataset.h === herr));
     $("deshacer").disabled = !pasado.length && !curso;
-    $("rehacer").disabled = !futuro.length;
+    $("rehacer").disabled = curso ? quitados?.a !== curso : !quitados && !futuro.length;
     lienzo.classList.toggle("preciso", herr !== "mano" && herr !== "seltexto");
     lienzo.classList.toggle("texto", herr === "seltexto");
-    const pista = s ? T[t].n : t === "distancia" && desplazar ? (curso?.colocando ? "Marca por dónde pasa la cota (Intro: sin desplazar)." : "Marca los dos extremos y luego dónde va la cota.") : T[t].pista;
+    const pista = s ? T[t].n : curso?.nube ? "Marca dónde va el texto de la nube (Intro: sin nota)." : t === "distancia" && desplazar ? (curso?.colocando ? "Marca por dónde pasa la cota (Intro: sin desplazar)." : "Marca los dos extremos y luego dónde va la cota.") : T[t].pista;
     if ($("pista").textContent !== pista) { $("pista").textContent = pista; mostrarPista(); }
 
     $("colores").hidden = !k || calibra;
@@ -1712,6 +1759,10 @@ export function crearHerramientas(v) {
     $("tablaTodas").setAttribute("aria-pressed", String((s?.alcance ?? alcance) === "todas"));
     $("cotas").checked = s ? !!s.cotas : cotas;
     $("campoCotas").hidden = !CON_COTAS.includes(t);
+    $("campoArco").hidden = !esNube({ tipo: t });
+    if (!$("campoArco").hidden) $("tamArco").value = masCerca((s?.arco ?? tamArco ?? arcoDeHoja(v.pagina())) / MM);
+    $("campoNota").hidden = !!s || !esNube({ tipo: t });
+    $("conNota").checked = conNota;
     $("campoDesfase").hidden = t !== "distancia";
     $("desfase").checked = s ? !!s.desfase : desplazar;
     $("rotuloGrupo").textContent = t === "conteo" ? "Elemento" : "Grupo";
