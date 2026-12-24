@@ -30,6 +30,13 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   que se lea impreso conviene 28 pt o más (la lista llega a 100 pt).
 - **Rótulos sin montarse**: las medidas de cada tramo van por fuera de la figura y, si chocan con otro rótulo o con
   una línea, buscan el primer hueco libre a lo largo del tramo o un poco más lejos. Igual en pantalla y en el PDF.
+- **Seleccionar varias** (`U` y arrastrar: hacia la derecha coge lo que queda dentro, hacia la izquierda también lo que
+  toca; o Mayús+clic, o `Ctrl+A`) para moverlas, borrarlas o cambiarles el color a la vez.
+- **Copiar, cortar, pegar y duplicar** (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+D`), también en otra hoja o en otro plano.
+- **Observaciones**: las nubes y cualquier marca comentada (`Mayús+O`) salen en una lista con comentario y estado
+  (pendiente o resuelto), que se exporta a Excel y va también en las anotaciones del PDF.
+- **Ángulos** (`Mayús+A`), **sellos** con fecha (`Mayús+S`), **fotos** (`Mayús+F`, pegadas o arrastradas; se quedan en el
+  equipo y dentro del PDF guardado) y **subrayar o tachar** el texto del PDF (`Mayús+U`, `Mayús+T`).
 - **Nubes de revisión** (`J` rectangular, `Y` por puntos): con el tamaño de los arcos en milímetros de papel y, si se
   quiere, una nota unida a la nube con su flecha. En el PDF son nubes de verdad (`/BE /C`, `PolygonCloud`).
 - **Arco por tres puntos** (`Q`): inicio, un punto de la curva y final; da la longitud y el radio, y cuenta en los totales.

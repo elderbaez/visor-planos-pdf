@@ -181,7 +181,7 @@ export function crearExtras(v) {
   // ---------- Seleccionar y copiar texto ----------
   // Es una herramienta más de la barra (debajo de la flecha).
   let sel = null, arrastre = null, pidiendo = false, otra = null;
-  const textoActivo = () => v.herramienta === "seltexto";
+  const textoActivo = () => ["seltexto", "subrayado", "tachado"].includes(v.herramienta); // las dos últimas marcan lo seleccionado
 
   function quitarSeleccion() {
     sel = null;
@@ -226,6 +226,10 @@ export function crearExtras(v) {
     await preguntar();
     while (pidiendo) await new Promise((ok) => setTimeout(ok, 20));
     arrastre = null;
+    if (v.herramienta !== "seltexto") {
+      if (sel?.cajas.length) v.marcarTexto(sel); else v.avisar("Aquí no hay texto que marcar (un plano escaneado es solo imagen).", 4000);
+      return quitarSeleccion();
+    }
     const t = sel?.texto ?? "";
     $("copiar").hidden = !t;
     $("copiar").textContent = t.length > 40 ? `Copiar «${t.slice(0, 38).replace(/\n/g, " ")}…»` : `Copiar «${t.replace(/\n/g, " ")}»`;

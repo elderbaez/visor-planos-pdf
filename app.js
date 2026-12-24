@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=28";
-import { crearBuscador } from "./buscar.js?v=28";
-import { crearExtras } from "./extras.js?v=28";
+import { crearHerramientas } from "./herramientas.js?v=29";
+import { crearBuscador } from "./buscar.js?v=29";
+import { crearExtras } from "./extras.js?v=29";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=28";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=29";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -67,7 +67,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=28", { type: "module" });
+  const w = new Worker("worker.js?v=29", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -652,6 +652,7 @@ const api = {
   get herramienta() { return herr.herramienta; },
   irA, mover, ajustarMotores, pintarHojaEntera,
   menu: (...a) => herr.menu(...a),
+  marcarTexto: (t) => herr.marcarTexto(t),
   caja: (p) => Array.from(doc.cajas.subarray(p * 5, p * 5 + 4)),
   /** Después de girar: lee los tamaños nuevos y encaja la hoja que se veía. */
   async rehacerHojas() {
@@ -719,8 +720,10 @@ addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.class
 addEventListener("drop", (e) => {
   e.preventDefault();
   document.body.classList.remove("soltar");
-  const f = e.dataTransfer.files[0];
-  if (f) abrirArchivo(f);
+  const f = [...e.dataTransfer.files];
+  // Con un plano abierto, las imágenes que se sueltan se ponen encima.
+  if (doc && f.length && f.every((x) => /^image\//.test(x.type))) herr.ponerFotos(f);
+  else if (f[0]) abrirArchivo(f[0]);
 });
 
 // La rueda desplaza (Ctrl+rueda amplía), o amplía como en CAD si se elige así
@@ -939,6 +942,7 @@ function verAtajos() {
     ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
     ["Herramientas", herr.atajos()],
     ["Al dibujar", [["Terminar", "Intro"], ["Cancelar o soltar", "Esc"], ["Quitar el último punto", "Retroceso / U"], ["Cerrar la figura", "C"], ["Medida escrita", "3,5 · 3,5<45 · 4x3"], ["Solo horizontal o vertical (mantener)", "Mayús"], ["Sin imán (mantener)", "Alt"], ["Medidas de cada tramo", "Mayús+C"], ["Cota desplazada", "Mayús+D"], ["Deshacer / rehacer", "Ctrl+Z / Ctrl+Y"], ["Borrar lo seleccionado", "Supr"], ["Editar el texto seleccionado", "Intro"]]],
+    ["Seleccionar y copiar", [["Añadir o quitar de la selección", "Mayús+Clic"], ["Seleccionar con un recuadro", "Mayús+Arrastrar"], ["Seleccionar toda la hoja", "Ctrl+A"], ["Copiar / cortar / pegar", "Ctrl+C / Ctrl+X / Ctrl+V"], ["Duplicar", "Ctrl+D"], ["Pegar una foto copiada", "Ctrl+V"], ["Observaciones, o comentar lo elegido", "Mayús+O"]]],
     ["Ayudas al dibujo", [["Referencia a objetos", "F3"], ["Orto", "F8"], ["Rastreo polar", "F10"], ["Rastreo de referencias", "F11"], ["Escala de la hoja", "Mayús+E"], ["Mostrar grosor de línea", "W"], ["Anotaciones finas", "Mayús+W"], ["Ampliador del cursor", "Mayús+Z"], ["La rueda amplía", "Mayús+R"], ["Esta lista", "?"]]],
   ];
   const kbd = (t) => t.split(/( \/ | · )/).flatMap((p) => (/^( \/ | · )$/.test(p) ? [document.createTextNode(p)] : p.split(/(?<=\S)\+(?=\S)/).flatMap((q, i) => [...(i ? [document.createTextNode("+")] : []), Object.assign(document.createElement("kbd"), { textContent: q })])));

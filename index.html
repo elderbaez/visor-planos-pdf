@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=28">
-<script src="arranque.js?v=28"></script>
+<link rel="stylesheet" href="estilos.css?v=29">
+<script src="arranque.js?v=29"></script>
 </head>
 <body>
 <header id="barra">
@@ -20,7 +20,7 @@
     <div id="accesos" hidden>
       <i class="separa"></i>
       <button id="verLateral" class="ico" aria-pressed="false" aria-label="Hojas, índice y capas" title="Hojas, índice y capas (Mayús+H)" data-icono="lateral"></button>
-      <button id="verPanel" class="ico" data-icono="verPanel" aria-pressed="false" title="Mediciones: totales y exportar a Excel (M)" aria-label="Mediciones"></button>
+      <button id="verPanel" class="ico" data-icono="verPanel" aria-pressed="false" title="Mediciones y observaciones (M)" aria-label="Mediciones y observaciones"></button>
       <button id="buscar" class="ico" aria-label="Buscar texto" title="Buscar texto (Ctrl+F)" data-icono="buscar"></button>
       <i class="separa"></i>
       <div class="grupo extras">
@@ -55,6 +55,18 @@
 </div>
 <div id="opciones" hidden>
   <span id="pista"></span>
+  <span id="acciones" class="grupo" hidden>
+    <button id="comentar" class="ico" data-icono="comentar" title="Comentar: añadir a la lista de observaciones (Mayús+O)" aria-label="Comentar"></button>
+    <button id="duplicar" class="ico" data-icono="duplicar" title="Duplicar (Ctrl+D)" aria-label="Duplicar"></button>
+    <button id="copiarSel" class="ico" data-icono="copiarSel" title="Copiar, para pegar en esta hoja o en otra (Ctrl+C)" aria-label="Copiar"></button>
+    <button id="borrar" class="ico" data-icono="borrar" title="Borrar (Supr)" aria-label="Borrar"></button>
+  </span>
+  <button id="pegar" data-icono="pegar" title="Pegar lo copiado en esta hoja (Ctrl+V)" hidden><span>Pegar</span></button>
+  <span id="campoSello" class="grupo" hidden>
+    <select id="textoSello" aria-label="Sello"></select>
+    <input id="otroSello" maxlength="60" autocomplete="off" placeholder="Texto del sello" aria-label="Texto del sello" hidden>
+    <label title="La fecha del día en que se pone"><input id="fechaSello" type="checkbox"> <span>Fecha</span></label>
+  </span>
   <label id="campoMedida" hidden>Medida <input id="medida" autocomplete="off" placeholder="3,5" title="3,5 · 3,5&lt;45 · 4x3"> <span id="unidadMedida"></span></label>
   <button id="terminar" class="principal" hidden>Terminar</button>
   <label id="campoGrupo" hidden><span id="rotuloGrupo">Grupo</span> <input id="grupo" list="grupos" autocomplete="off"></label>
@@ -74,7 +86,6 @@
   <label id="campoCotas" hidden title="Medidas de cada tramo (Mayús+C)"><input id="cotas" type="checkbox" checked> <span>Cotas</span></label>
   <label id="campoDesfase" hidden title="Tras los dos extremos, un tercer punto dice dónde va la línea de cota (Mayús+D)"><input id="desfase" type="checkbox"> <span>Cota desplazada</span></label>
   <button id="editarTexto" hidden title="Editar el texto (Intro)">Editar texto</button>
-  <button id="borrar" hidden title="Borrar (Supr)">Borrar</button>
 </div>
 </div>
 <div id="cuerpo">
@@ -106,7 +117,12 @@
       <button id="dejarComparar">Dejar de comparar</button>
     </div>
   </main>
-  <aside id="panel" aria-label="Mediciones" hidden>
+  <aside id="panel" aria-label="Mediciones y observaciones" hidden>
+    <div class="pestanas" role="tablist">
+      <button data-panel="medidas" role="tab" aria-selected="true">Mediciones</button>
+      <button data-panel="obs" role="tab" aria-selected="false">Observaciones</button>
+    </div>
+    <div id="tabMedidas">
     <div class="cabeza"><h2>Medidas tipo</h2><button id="nuevoTipo">+ Nueva</button></div>
     <p id="sinTipos">Define materiales o elementos (muro, tubería, piso, puertas…) para medirlos siempre con el mismo nombre, color y grosor, y verlos sumados.</p>
     <ul id="catalogo"></ul>
@@ -116,6 +132,13 @@
     <ul id="totales"></ul>
     <ul id="detalle"></ul>
     <div class="fila"><button id="ponerTabla">Insertar tabla en la hoja</button><button id="excel">Excel (CSV)</button></div>
+    </div>
+    <div id="tabObs" hidden>
+      <div id="filtroObs" class="segmentos texto" role="group" aria-label="Qué observaciones se ven"><button data-ver="todas">Todas</button><button data-ver="pendiente">Pendientes</button><button data-ver="resuelto">Resueltas</button></div>
+      <p id="cuentaObs"></p>
+      <ul id="listaObs"></ul>
+      <div class="fila"><button id="excelObs">Excel (CSV)</button></div>
+    </div>
   </aside>
 </div>
 <footer id="estado" hidden>
@@ -204,6 +227,7 @@
 <input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=28"></script>
+<input id="archivoFoto" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>

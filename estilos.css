@@ -104,11 +104,31 @@ select { background: var(--barra); }
 #panel .cabeza h2 { margin: 0; }
 #panel .fila { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
 #panel .fila button { flex: 1; }
+#panel .pestanas { margin: -12px -12px 12px; }
+#panel [hidden] { display: none; }
+#filtroObs { display: flex; margin-bottom: 10px; }
+#filtroObs button { flex: 1; padding-inline: 4px; }
+#listaObs li { padding: 8px 0 10px; border-bottom: 1px solid var(--linea); }
+#listaObs .cab { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+#listaObs .ir { flex: 1; min-width: 0; display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 6px; align-items: center; padding: 2px 6px 2px 4px; text-align: left; border-color: transparent; }
+#listaObs .ir svg { grid-row: span 2; }
+#listaObs .ir b { margin: 0; overflow: hidden; text-overflow: ellipsis; }
+#listaObs .ir small { color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#listaObs .ir[aria-pressed="true"] { background: var(--activo); color: inherit; }
+#listaObs .estadoObs { flex: none; min-height: 26px; padding: 0 10px; border-radius: 13px; border-color: transparent; font-size: 12px; color: var(--aviso); background: color-mix(in srgb, var(--aviso) 14%, transparent); }
+#listaObs [data-estado="resuelto"] .estadoObs { color: var(--acento); background: var(--activo); }
+#listaObs .quitar { flex: none; width: 28px; }
+#listaObs textarea { display: block; width: 100%; resize: vertical; }
+#listaObs [data-estado="resuelto"] textarea { color: var(--suave); }
 #catalogo li { display: flex; gap: 2px; margin-bottom: 2px; }
 #catalogo .usar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; border-color: transparent; }
 #catalogo .usar:hover, #catalogo .editar:hover { border-color: var(--linea); }
 #catalogo .usar[aria-pressed="true"] { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); color: inherit; }
 #catalogo .usar svg { width: 18px; height: 18px; color: var(--suave); }
+#acciones, #campoSello { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+#acciones[hidden], #campoSello[hidden], #pegar[hidden] { display: none; }
+#pegar { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+#otroSello { width: 14ch; }
 #catalogo i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 #catalogo .editar { flex: none; padding: 0; width: 34px; border-color: transparent; color: var(--suave); }
 .opcionesTipo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -200,7 +220,7 @@ dialog .izquierda { margin-right: auto; }
 #inicio p { margin: 0; max-width: 44ch; color: var(--suave); }
 #instalar { justify-self: center; margin-top: 16px; pointer-events: auto; }
 .soltar #inicio, .soltar #vista { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
-#aviso { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0; padding: 10px 16px; max-width: 90%; border-radius: 8px; background: var(--barra); border: 1px solid var(--linea); }
+#aviso { pointer-events: none; position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0; padding: 10px 16px; max-width: 90%; border-radius: 8px; background: var(--barra); border: 1px solid var(--linea); }
 #tiempos { position: absolute; left: 12px; bottom: 12px; margin: 0; padding: 10px 14px; display: grid; grid-template-columns: auto auto; gap: 2px 16px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; font-variant-numeric: tabular-nums; pointer-events: none; }
 #tiempos dt { color: var(--suave); }
 #tiempos dd { margin: 0; text-align: right; }
@@ -249,15 +269,16 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
   #cuerpo { flex-direction: column-reverse; position: relative; }
   #herramientas { width: 100%; flex-direction: row; padding: 4px 6px; overflow-x: auto; border-right: 0; border-top: 1px solid var(--linea); }
   #herramientas hr { width: 1px; height: 24px; margin: 0 3px; }
-  #panel { position: absolute; right: 0; top: 0; bottom: 60px; z-index: 1; width: min(264px, 80%); }
+  #panel { position: absolute; right: 0; top: 0; bottom: 60px; z-index: 1; width: min(320px, 86%); }
+  body:has(#panel:not([hidden])) #pista { display: none; }
 }
 
 /* ---------- Hojas, índice y capas ---------- */
 #lateral { flex: none; display: flex; flex-direction: column; width: 210px; min-height: 0; background: var(--barra); border-right: 1px solid var(--linea); }
 #lateral[hidden] { display: none; }
-#lateral .pestanas { display: flex; align-items: center; gap: 2px; padding: 6px; border-bottom: 1px solid var(--linea); }
-#lateral .pestanas button[role="tab"] { flex: 1; padding: 4px 2px; font-size: 13px; border-color: transparent; }
-#lateral .pestanas button[aria-selected="true"] { border-color: var(--acento); color: var(--acento); }
+.pestanas { display: flex; align-items: center; gap: 2px; padding: 6px; border-bottom: 1px solid var(--linea); }
+.pestanas button[role="tab"] { flex: 1; padding: 4px 2px; font-size: 13px; border-color: transparent; }
+.pestanas button[aria-selected="true"] { border-color: var(--acento); color: var(--acento); }
 #contenidoLateral { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
 #contenidoLateral .nada { color: var(--suave); font-size: 13px; }
 .mini { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 6px; margin-bottom: 6px; border-color: transparent; }
@@ -281,7 +302,7 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
 #leyenda .rojo { background: #ff0000; }
 #leyenda .azul { background: #0000ff; }
 #leyenda .negro { background: #000; }
-#archivoComparar { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+#archivoComparar, #archivoFoto { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
 /* ---------- Imprimir: solo la hoja preparada ---------- */
 #impresion { display: none; }
 @page horizontal { size: landscape; margin: 8mm; }
@@ -350,6 +371,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
   #guardar:hover { background: color-mix(in srgb, var(--acento) 88%, var(--texto)); }
   .isla .ico { height: 34px; }
   #flotan { position: absolute; z-index: 3; top: 64px; left: 76px; right: 76px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+  body:has(#panel:not([hidden])) #flotan { right: 302px; }
+  body:has(#lateral:not([hidden])) #flotan { left: 324px; }
   #buscador, #opciones { pointer-events: auto; max-width: 100%; height: 46px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
   #opciones.vacia { height: 36px; padding: 0 14px; border-radius: 18px; }
   #opciones.vacia #pista { font-size: 13px; }

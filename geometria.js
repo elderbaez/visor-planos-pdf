@@ -13,7 +13,7 @@ export const cota = (v, a, b) => Math.min(b, Math.max(a, v));
 export const rgb = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(",");
 
 export function numero(v, unidad) {
-  const d = unidad.startsWith("mm") ? (v < 100 ? 1 : 0) : v >= 1000 ? 0 : v >= 100 ? 1 : 2;
+  const d = unidad === "°" ? 1 : unidad.startsWith("mm") ? (v < 100 ? 1 : 0) : v >= 1000 ? 0 : v >= 100 ? 1 : 2;
   return v.toFixed(d).replace(".", ",");
 }
 const largo = (pt, e) => `${numero(pt * e.porPt, e.unidad)} ${e.unidad}`;
@@ -144,6 +144,32 @@ export function arcosNube(a) {
 /** Punto de la nube al que apunta la flecha de su nota: el saliente más cercano a `q`. */
 export const bordeNube = (a, q) => arcosNube(a).reduce((m, [, x]) => (!m || dist(x, q) < dist(m, q) ? x : m), null) ?? a.pts[0];
 
+/** Ángulo [lado, vértice, lado]: dirección del primer lado y giro (con signo) hasta el segundo. */
+export function anguloDe([A, V, B]) {
+  const a0 = Math.atan2(A[1] - V[1], A[0] - V[0]), d = Math.atan2(B[1] - V[1], B[0] - V[0]) - a0;
+  return { a0, barrido: Math.atan2(Math.sin(d), Math.cos(d)) };
+}
+export const grados = (p) => (Math.abs(anguloDe(p).barrido) * 180) / Math.PI;
+
+/** Cuadro de un sello centrado en `a.pts[0]`; `Q(x, y)` pasa del cuadro (x a la derecha, y hacia abajo) a la hoja. */
+export function selloDe(a) {
+  const t = a.tam, pad = t * 0.55, co = Math.cos(a.giro ?? 0), si = Math.sin(a.giro ?? 0), c = a.pts[0];
+  const W = Math.max(ancho(a.texto, t), a.fecha ? ancho(a.fecha, t * 0.5) : 0) + pad * 2, H = t * (a.fecha ? 2.15 : 1.55);
+  const Q = (x, y) => [c[0] + co * (x - W / 2) + si * (y - H / 2), c[1] + si * (x - W / 2) - co * (y - H / 2)];
+  return { W, H, Q, esquinas: [Q(0, 0), Q(W, 0), Q(W, H), Q(0, H)] };
+}
+
+/** Foto: `a.pts` son sus esquinas de arriba a la izquierda y abajo a la derecha, tal como se ve la hoja. */
+export function fotoDe(a) {
+  const co = Math.cos(a.giro ?? 0), si = Math.sin(a.giro ?? 0), [p, q] = a.pts, dx = q[0] - p[0], dy = q[1] - p[1];
+  const W = co * dx + si * dy, H = si * dx - co * dy, Q = (x, y) => [p[0] + co * x + si * y, p[1] + si * x - co * y];
+  return { W, H, Q, esquinas: [Q(0, 0), Q(W, 0), Q(W, H), Q(0, H)] };
+}
+
+/** Texto del PDF subrayado o tachado: `a.pts`, cuatro esquinas por renglón (abajo-izq., abajo-der., arriba-der., arriba-izq.). */
+export const esRaya = (a) => a.tipo === "subrayado" || a.tipo === "tachado";
+export const renglones = (a) => Array.from({ length: a.pts.length >> 2 }, (_, i) => a.pts.slice(i * 4, i * 4 + 4));
+
 /** Rectángulo de esquinas redondeadas (radio `k`). */
 function redondeado([x0, y0, x1, y1], k) {
   k = Math.min(k, (x1 - x0) / 2, (y1 - y0) / 2);
@@ -190,7 +216,7 @@ export function ancho(s, tam) {
   for (const ch of String(s).normalize("NFD")) {
     const c = ch.charCodeAt(0);
     if (c >= 0x300 && c < 0x370) continue; // tildes: no ocupan
-    w += c >= 32 && c < 127 ? HELV[c - 32] : c === 0xb2 || c === 0xb3 ? 333 : c === 0xba || c === 0xaa ? 365 : 556;
+    w += c >= 32 && c < 127 ? HELV[c - 32] : c === 0xb2 || c === 0xb3 ? 333 : c === 0xba || c === 0xaa ? 365 : c === 0xb0 ? 400 : 556;
   }
   return (w * tam) / 1000;
 }
@@ -285,13 +311,13 @@ export function cajaTexto(a, tam = a.tam, giro = a.giro ?? 0) {
  *  `w`, `tam` = grosor y letra efectivos; `min` = tramo más corto con rótulo;
  *  `num` = número de orden de un conteo. */
 /** Esquinas del fondo de un rótulo (las mismas medidas con las que se pinta). */
-function fondoDe(x, y, ang, s, tam, al = 1) {
+export function fondoDe(x, y, ang, s, tam, al = 1) {
   const d = [Math.cos(ang), Math.sin(ang)], u = [-d[1], d[0]], w = ancho(s, tam);
   const x0 = (-w * al) / 2 - tam * 0.18, x1 = x0 + w + tam * 0.36, y0 = -tam * 0.25, y1 = tam * 0.85;
   return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([a, b]) => [x + d[0] * a + u[0] * b, y + d[1] * a + u[1] * b]);
 }
 /** ¿Se solapan dos polígonos convexos (o un tramo y un polígono)? */
-function chocan(P, Q) {
+export function chocan(P, Q) {
   for (const R of [P, Q]) for (let i = 0; i < R.length; i++) {
     const A = R[i], B = R[(i + 1) % R.length], n = [A[1] - B[1], B[0] - A[0]];
     if (Math.abs(n[0]) + Math.abs(n[1]) < 1e-9) continue;
@@ -406,6 +432,38 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       centroFig = k.C;
       const f = k.a0 + k.barrido / 2, m = [k.C[0] + k.R * Math.cos(f), k.C[1] + k.R * Math.sin(f)], t = [-Math.sin(f) * k.R * 0.5, Math.cos(f) * k.R * 0.5];
       rotulo([m[0] - t[0], m[1] - t[1]], [m[0] + t[0], m[1] + t[1]], `${largo(largoArco(p), e)} (R ${largo(k.R, e)})`);
+      break;
+    }
+    case "angulo": {
+      P(camino(p));
+      if (p.length < 3) break;
+      const V = p[1], { a0, barrido } = anguloDe(p), R = Math.min(dist(V, p[0]) * 0.6, dist(V, p[2]) * 0.6, tam * 3.2);
+      figura(p);
+      if (R > 0) {
+        P(curva({ C: V, R, a0, barrido }));
+        const en = (k) => [V[0] + R * Math.cos(a0 + barrido * k), V[1] + R * Math.sin(a0 + barrido * k)];
+        for (let i = 0; i < 6; i++) ocupado.push([en(i / 6), en((i + 1) / 6)]);
+      }
+      // La cifra, en la bisectriz, lo bastante lejos para no tapar los lados.
+      const f = a0 + barrido / 2, b = [Math.cos(f), Math.sin(f)], u = arriba(giro);
+      enSitioLibre([1, 1.4, 1.8, 2.8, 4, 5.5, 7.5].map((k) => R + tam * k).concat(-tam * 1.6).map((k) => [V[0] + b[0] * k - u[0] * tam * 0.3, V[1] + b[1] * k - u[1] * tam * 0.3]), giro, `${numero(grados(p), "°")}°`);
+      break;
+    }
+    case "sello": {
+      const g = selloDe(a), d = redondeado([0, 0, g.W, g.H], tam * 0.3).map(([o, ...n]) => { const q = [o]; for (let i = 0; i < n.length; i += 2) q.push(...g.Q(n[i], n[i + 1])); return q; });
+      P(d, { trazo: null, relleno: "#ffffff", alfa: 0.85 });
+      P(d, { w: tam * 0.1 });
+      texto(...g.Q(g.W / 2, tam * 1.13), a.giro ?? giro, a.texto, { fondo: false });
+      if (a.fecha) texto(...g.Q(g.W / 2, tam * 1.8), a.giro ?? giro, a.fecha, { fondo: false, tam: tam * 0.5 });
+      break;
+    }
+    case "foto":
+      r.push({ t: "I", foto: a.foto, q: fotoDe(a).esquinas });
+      break;
+    case "subrayado":
+    case "tachado": {
+      const k = a.tipo === "subrayado" ? 0.09 : 0.42, en = (A, B) => [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k];
+      for (const [a0, b0, b1, a1] of renglones(a)) P(camino([en(a0, a1), en(b0, b1)]));
       break;
     }
     case "nube":
@@ -546,6 +604,7 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
 export function valor(a) {
   const e = a.escala ?? PAPEL;
   if (a.tipo === "distancia" || a.tipo === "cadena") return { v: recorrido(a.pts) * e.porPt, u: e.unidad };
+  if (a.tipo === "angulo") return { v: grados(a.pts), u: "°" };
   if (a.tipo === "arco") return { v: largoArco(a.pts) * e.porPt, u: e.unidad };
   if (a.tipo === "area") return { v: areaDe(a.pts) * e.porPt ** 2, u: e.unidad + "²", per: recorrido(a.pts, true) * e.porPt };
   return { v: 1, u: "ud" };

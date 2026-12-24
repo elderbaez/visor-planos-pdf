@@ -1,5 +1,5 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, bordeNube, cajaFija, cajaTexto, centro, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, largoArco, lineaDeCota, esquinas, lupaDe, numero, puntosArco, recorrido, rgb, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=28";
+import { PAPEL, PT_M, aSegmento, bordeNube, cajaFija, cajaTexto, centro, chocan, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, tablaDe, trazos, valor } from "./geometria.js?v=29";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -8,10 +8,12 @@ const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111
 const T = {
   mano: { n: "Mover y seleccionar", k: "v", pista: "Arrastra para moverte. Toca una anotación para editarla." },
   seltexto: { n: "Seleccionar texto", k: "s", pista: "Arrastra sobre el texto para seleccionarlo y copiarlo." },
+  recuadro: { n: "Seleccionar con un recuadro", k: "u", sinLupa: true, pista: "Arrastra a la derecha para coger lo que quede dentro; a la izquierda, también lo que toque." },
   distancia: { n: "Distancia", k: "d", clase: "medir", max: 2, pista: "Marca los dos extremos." },
   cadena: { n: "Recorrido de varios tramos", k: "c", clase: "medir", min: 2, pista: "Marca cada vértice y termina con Intro." },
   arco: { n: "Arco por tres puntos", k: "q", clase: "medir", max: 3, pista: "Marca el inicio, un punto de la curva y el final." },
   area: { n: "Área y perímetro", k: "a", clase: "medir", min: 3, pista: "Marca el contorno y cierra en el primer punto." },
+  angulo: { n: "Ángulo", k: "⇧a", clase: "medir", max: 3, pista: "Marca un lado, el vértice y el otro lado." },
   conteo: { n: "Contar elementos", k: "n", clase: "contar", max: 1, pista: "Ponle nombre y toca cada elemento." },
   tabla: { n: "Tabla de totales", k: "k", clase: "tabla", max: 1, sinLupa: true, pista: "Toca donde quieras la esquina de arriba a la izquierda de la tabla." },
   linea: { n: "Línea", k: "l", clase: "dibujar", max: 2, pista: "Marca los extremos o escribe la medida." },
@@ -24,14 +26,20 @@ const T = {
   llamada: { n: "Texto con directriz", k: "e", clase: "dibujar", max: 2, pista: "Marca a qué apunta la flecha y luego dónde va el texto." },
   nube: { n: "Nube de revisión", k: "j", clase: "dibujar", max: 2, caja: true, sinLupa: true, pista: "Arrastra alrededor de lo que hay que revisar." },
   nubep: { n: "Nube por puntos", k: "y", clase: "dibujar", min: 3, sinLupa: true, pista: "Marca el contorno y cierra en el primer punto." },
+  sello: { n: "Sello", k: "⇧s", clase: "sellar", max: 1, sinLupa: true, pista: "Elige el sello y toca donde quieras ponerlo." },
+  foto: { n: "Insertar una foto", k: "⇧f", clase: "insertar", sinLupa: true, pista: "Elige una imagen." },
+  subrayado: { n: "Subrayar texto", k: "⇧u", clase: "rayar", pista: "Arrastra sobre el texto que quieras subrayar." },
+  tachado: { n: "Tachar texto", k: "⇧t", clase: "rayar", pista: "Arrastra sobre el texto que quieras tachar." },
   marcador: { n: "Marcador fluorescente", k: "h", clase: "resaltar", libre: true, pista: "Pasa el marcador por encima." },
   resalte: { n: "Resaltar una zona", k: "x", clase: "resaltar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona." },
   detalle: { n: "Lupa de detalle", k: "z", clase: "detallar", max: 2, caja: true, sinLupa: true, pista: "Arrastra sobre la zona que quieres ampliar." },
   calibrar: { n: "Calibrar", clase: "medir", max: 2, pista: "Marca los extremos de una medida que conozcas." },
 };
-const GRUPOS = [["mano", "seltexto"], ["distancia", "cadena", "arco", "area"], ["conteo", "tabla"], ["linea", "polilinea", "flecha", "lapiz"], ["rect", "circulo"], ["texto", "llamada"], ["nube", "nubep"], ["marcador", "resalte"], ["detalle"]];
+const GRUPOS = [["mano", "recuadro", "seltexto"], ["distancia", "cadena", "arco", "area", "angulo"], ["conteo", "tabla"], ["linea", "polilinea", "flecha", "lapiz"], ["rect", "circulo"], ["texto", "llamada", "foto"], ["nube", "nubep", "sello"], ["marcador", "resalte", "subrayado", "tachado"], ["detalle"]];
+/** Tecla de una herramienta tal como se enseña («⇧a» es Mayús+A). */
+const teclaDe = (h) => T[h].k.replace("⇧", "Mayús+").replace(/.$/, (c) => c.toUpperCase());
 const SEPARA = new Set([1, 3, 6]); // raya antes de estos grupos
-const ORDEN = ["mano", "seltexto", "", "distancia", "cadena", "arco", "area", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "llamada", "", "nube", "nubep", "marcador", "resalte", "", "detalle"];
+const ORDEN = ["mano", "recuadro", "seltexto", "", "distancia", "cadena", "arco", "area", "angulo", "conteo", "tabla", "", "linea", "polilinea", "rect", "circulo", "flecha", "lapiz", "texto", "llamada", "foto", "", "nube", "nubep", "sello", "marcador", "resalte", "subrayado", "tachado", "", "detalle"];
 // Un solo juego de iconos: rejilla de 24, trazo de 1,6 con puntas redondas, sin
 // rellenos ni transparencias (solo puntos pequeños donde hacen falta).
 const pto = (x, y, r = 1.15) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
@@ -39,9 +47,11 @@ const ICONOS = {
   // Herramientas
   mano: '<path d="M6.5 4.5l11 6.6-4.9 1.5-2.6 4.9z"/>',
   seltexto: '<path d="M9 4.5c1.8 0 3 .9 3 2.6v9.8c0 1.7 1.2 2.6 3 2.6M15 4.5c-1.8 0-3 .9-3 2.6M9 19.5c1.8 0 3-.9 3-2.6M10 12h4"/>',
+  recuadro: '<rect x="4.5" y="5.5" width="15" height="13" rx=".5" stroke-dasharray="3 2.6"/>',
   distancia: '<path d="M4 8v8M20 8v8M4 12h16M7 10l-3 2 3 2M17 10l3 2-3 2"/>',
   cadena: `<path d="M4.5 17.5l5-9 5 6 5-8"/>${pto(4.5, 17.5, 1.9)}${pto(9.5, 8.5, 1.9)}${pto(14.5, 14.5, 1.9)}${pto(19.5, 6.5, 1.9)}`,
   arco: `<path d="M5 16.5a7 7 0 0 1 14 0"/>${pto(5, 16.5, 1.9)}${pto(12, 9.5, 1.9)}${pto(19, 16.5, 1.9)}`,
+  angulo: '<path d="M18.5 18.5H5L15.5 6"/><path d="M12.5 18.5a7.5 7.5 0 0 0-2.6-5.7"/>',
   area: '<path d="M4.5 19.5v-15h8v6h7v9z"/><path d="M8 16.5l3.5-3.5M12.5 17l3-3"/>',
   conteo: '<circle cx="12" cy="12" r="8"/><path d="M10.4 9.6L12.6 8v8"/>',
   tabla: '<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16M4 14.5h16M10 10v9"/>',
@@ -56,6 +66,15 @@ const ICONOS = {
   llamada: '<rect x="11" y="4.5" width="9" height="7" rx="1"/><path d="M11.5 11L5 19M5 19l.4-3.3M5 19l3.1-1.3"/>',
   nube: '<path d="M5.5 7.5a2.6 2.6 0 0 1 4.33 0a2.6 2.6 0 0 1 4.33 0a2.6 2.6 0 0 1 4.33 0a2.6 2.6 0 0 1 0 4.5a2.6 2.6 0 0 1 0 4.5a2.6 2.6 0 0 1 -4.33 0a2.6 2.6 0 0 1 -4.33 0a2.6 2.6 0 0 1 -4.33 0a2.6 2.6 0 0 1 0 -4.5a2.6 2.6 0 0 1 0 -4.5z"/>',
   nubep: '<path d="M5.5 15A3.3 3.3 0 0 1 6 9.5A3.3 3.3 0 0 1 11 6.2A3.3 3.3 0 0 1 16.5 7.5A3.3 3.3 0 0 1 19 12.5A3.3 3.3 0 0 1 15.5 17.5A3.3 3.3 0 0 1 10 18.2A3.3 3.3 0 0 1 5.5 15z"/>',
+  sello: '<path d="M9.8 14.5l.7-3.6a3.4 3.4 0 1 1 3 0l.7 3.6"/><path d="M6 14.5h12a1 1 0 0 1 1 1v2H5v-2a1 1 0 0 1 1-1zM5 20.5h14"/>',
+  foto: '<path d="M4.5 8h3.2L9.5 5.5h5L16.3 8h3.2a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="12.8" r="3.3"/>',
+  subrayado: '<path d="M7.5 4.5v6.5a4.5 4.5 0 0 0 9 0V4.5M5.5 19.5h13"/>',
+  tachado: '<path d="M16.5 7.5c-.6-1.7-2.2-2.8-4.4-2.8-2.6 0-4.4 1.3-4.4 3.3 0 1.8 1.4 2.8 3.6 3.5M7.2 16c.6 1.9 2.4 3.2 4.9 3.2 2.7 0 4.6-1.4 4.6-3.6 0-1-.4-1.8-1-2.4M4 12h16"/>',
+  comentar: '<path d="M5 5h14a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-7L7.5 20v-3.5H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 9.2h8M8 12.6h5"/>',
+  duplicar: '<rect x="4" y="4" width="11" height="11" rx="1"/><path d="M15 9h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-4M9.5 7v5M7 9.5h5"/>',
+  copiarSel: '<rect x="4" y="4" width="11" height="11" rx="1"/><path d="M15 9h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-4"/>',
+  pegar: '<path d="M9 5.5H6.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-13a1 1 0 0 0-1-1H15"/><rect x="9" y="3.5" width="6" height="4" rx="1"/>',
+  borrar: '<path d="M5 7h14M9.5 7V4.5h5V7M6.5 7l.8 12a1 1 0 0 0 1 1h7.4a1 1 0 0 0 1-1l.8-12M10.2 10.5v6M13.8 10.5v6"/>',
   marcador: '<path d="M9.5 14.5l-3 3V19h4l2-2"/><path d="M9.5 14.5L16 5l3.5 2.4L13 17z"/><path d="M4 21h16"/>',
   resalte: '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="M4 12l6-6M4.5 17.5L16 6M10 18l8-8"/>',
   detalle: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5M10.5 8v5M8 10.5h5"/>',
@@ -104,8 +123,13 @@ const ICONOS = {
 };
 export const icono = (n) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
 
-const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", arco: "PolyLine", nube: "PolygonCloud", nubep: "PolygonCloud", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText", detalle: "Stamp", tabla: "FreeText" };
-const NOMBRE = { distancia: "Distancia", cadena: "Recorrido", arco: "Arco", area: "Área", conteo: "Conteo" };
+const SUBTIPO = { distancia: "Line", linea: "Line", flecha: "Line", cadena: "PolyLine", arco: "PolyLine", angulo: "PolyLine", sello: "Stamp", foto: "Stamp", subrayado: "Underline", tachado: "StrikeOut", nube: "PolygonCloud", nubep: "PolygonCloud", polilinea: "PolyLine", area: "Polygon", rect: "Square", circulo: "Circle", conteo: "Circle", lapiz: "Ink", marcador: "Ink", resalte: "Highlight", texto: "FreeText", detalle: "Stamp", tabla: "FreeText" };
+const NOMBRE = { distancia: "Distancia", cadena: "Recorrido", arco: "Arco", angulo: "Ángulo", area: "Área", conteo: "Conteo" };
+// Sellos de siempre, con su color. Con «Otro…» se escribe el que haga falta.
+const SELLOS = [["Aprobado", "#0e8a43"], ["Aprobado con comentarios", "#e07000"], ["Revisado", "#0b5cd5"], ["Anulado", "#d3222a"], ["Preliminar", "#7a2fc4"], ["Para construcción", "#0e8a43"]];
+const hoy = () => new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
+/** Observaciones: las nubes, siempre, y cualquier marca que se haya comentado. */
+const esObs = (a) => !!a.estado || esNube(a);
 const CON_COTAS = ["cadena", "arco", "area", "linea", "polilinea", "rect", "circulo"];
 const A_MANO = ["lapiz", "marcador"];
 // Familia de una medición: las medidas tipo y los totales se agrupan por ella.
@@ -128,14 +152,23 @@ const boton = (t, f) => { const b = crear("button", "", t); b.type = "button"; b
 export function crearHerramientas(v) {
   const { lienzo } = v;
   let herr = "mano", lista = [], pasado = [], futuro = [], escalas = {}, clave = "", id = 1;
-  let sel = null, curso = null, cursor = null, gesto = null, turno = Promise.resolve();
+  // Selección: `sel` si hay una sola anotación elegida; `varias`, sus números si son más.
+  let sel = null, varias = new Set();
+  const solo = (x) => { sel = x; varias = new Set(); };
+  const elegidos = () => (varias.size ? varias : new Set(sel ? [sel] : []));
+  const elegidas = () => { const s = elegidos(); return lista.filter((a) => s.has(a.id)); };
+  const seleccionar = (l) => { const s = new Set(l); solo(s.size === 1 ? [...s][0] : null); if (s.size > 1) varias = s; };
+  let copiado = null, veces = 0, pegadoEn = null, esperaPegar = false; // portapapeles de anotaciones
+  let tamSello = null, sello = { texto: "Aprobado", otro: "", fecha: true, ...leer("sello", {}) };
+  let verObs = false, filtroObs = "todas"; // pestaña del panel y qué observaciones enseña
+  let curso = null, cursor = null, gesto = null, turno = Promise.resolve();
   // Ayudas al dibujo, como en la barra de estado de un programa de CAD.
   // Tipos del imán (bits): 1 extremo, 2 cruce, 4 punto medio, 8 cercano, 16 perpendicular, 32 paralelo.
   let iman = leer("iman", true), tipos = leer("tipos2", leer("tipos", 15) | 4 | 16 | 32), orto = leer("orto", false), polar = leer("polar", true);
   let paso = leer("paso", 45), rastreo = leer("rastreo", true), anotFinas = leer("anotFinas", true), lupa = leer("lupa", matchMedia("(pointer: coarse)").matches);
   let mayus = false, alt = false, boli = false, rastro = [], adquiriendo = null, paralela = null, adqPar = null;
   let detectando = new Map();
-  const color = { medir: "#0b5cd5", contar: "#d3222a", dibujar: "#d3222a", resaltar: "#ffe600", detallar: "#f4c84a", tabla: "#0b5cd5" };
+  const color = { medir: "#0b5cd5", contar: "#d3222a", dibujar: "#d3222a", resaltar: "#ffe600", detallar: "#f4c84a", tabla: "#0b5cd5", rayar: "#d3222a", sellar: "#0e8a43" };
   let desplazar = leer("desplazar", false); // cota desplazada: un tercer punto para la línea de cota
   let grosor = 1, grosorDetalle = 2, tam = 9, anchoMarca = 12, cotas = true, grupo = "", grupoConteo = "Elemento";
   let imprimiendo = false;
@@ -156,7 +189,8 @@ export function crearHerramientas(v) {
     escalas = g?.escalas ?? {};
     pasado = []; futuro = [];
     cerrarNota();
-    sel = curso = cursor = gesto = null;
+    solo(null);
+    curso = cursor = gesto = null;
     rastro = []; paralela = null;
     for (const D of nitidos.values()) D.bmp.close();
     nitidos.clear();
@@ -185,7 +219,7 @@ export function crearHerramientas(v) {
     if (pasado.length > 200) pasado.shift();
     futuro = []; quitados = null;
     lista = nueva;
-    if (sel && !lista.some((a) => a.id === sel)) sel = null;
+    if (elegidos().size) seleccionar(elegidas().map((a) => a.id)); // las borradas ya no cuentan
     cambiado();
   }
   function deshacer() {
@@ -200,7 +234,7 @@ export function crearHerramientas(v) {
     if (!pasado.length) return;
     futuro.push(lista);
     lista = pasado.pop();
-    sel = null;
+    solo(null);
     cambiado();
   }
   function rehacer() {
@@ -215,12 +249,12 @@ export function crearHerramientas(v) {
     if (curso || !futuro.length) return;
     pasado.push(lista);
     lista = futuro.pop();
-    sel = null;
+    solo(null);
     cambiado();
   }
   const sustituir = (n) => poner(lista.map((a) => (a.id === n.id ? n : a)));
   const elegida = () => lista.find((a) => a.id === sel);
-  const borrar = () => { if (sel) poner(lista.filter((a) => a.id !== sel)); };
+  const borrar = () => { const s = elegidos(); if (s.size) poner(lista.filter((a) => !s.has(a.id))); };
 
   // ---------- Escala ----------
 
@@ -285,6 +319,7 @@ export function crearHerramientas(v) {
   // ---------- Herramienta activa ----------
 
   function elegir(h) {
+    if (h === "foto") return $("archivoFoto").click(); // se inserta al elegir el archivo
     confirmarNota();
     if (curso) terminar(true);
     herr = h;
@@ -292,7 +327,7 @@ export function crearHerramientas(v) {
     if (gi >= 0 && enGrupo[gi] !== h) { enGrupo[gi] = h; enseñar(gi, h); anotar("grupos", enGrupo); }
     curso = gesto = cursor = quitados = null;
     rastro = []; paralela = null;
-    if (h !== "mano") sel = null;
+    if (h !== "mano") solo(null);
     const m = tipoDe(grupo, null);
     if (familia(h) && m && familia(m.herr) !== familia(h)) { grupo = ""; color.medir = "#0b5cd5"; }
     if (T[h].clase && v.doc) {
@@ -316,6 +351,8 @@ export function crearHerramientas(v) {
     if (herr === "texto" || herr === "llamada") Object.assign(a, { texto: "", alin: estilo.alin, borde: estilo.borde, grosor: estilo.grosor, fondo: estilo.fondo, opac: estilo.opac, giro: v.giro(p) });
     if (esNube(a)) a.arco = tamArco ?? arcoDeHoja(p);
     else if (k === "medir" || k === "dibujar") a.escala = escalaDe(p);
+    if (esNube(a)) Object.assign(a, { estado: "pendiente", alta: hoy() });
+    if (herr === "sello") Object.assign(a, { texto: textoDeSello(), fecha: sello.fecha ? hoy() : null, tam: tamSello ?? tamDeSello(p), grosor: 1, giro: v.giro(p) });
     if (k === "medir") a.grupo = grupo;
     if (herr === "conteo") a.grupo = grupoConteo;
     if (CON_COTAS.includes(herr)) a.cotas = cotas;
@@ -339,7 +376,7 @@ export function crearHerramientas(v) {
       // Texto con directriz: una nota de texto con `punta`. El cuadro se apoya en el
       // segundo punto por el lado de la flecha.
       const { nube, ...b } = a, q = a.pts[1], punta = puntaDe(a, q), g = a.giro, x = Math.cos(g) * (q[0] - punta[0]) + Math.sin(g) * (q[1] - punta[1]);
-      return escribir({ ...b, tipo: "texto", punta, pts: [q], auto: true }, false, { pt: q, lado: x >= 0 ? "izq" : "der" });
+      return escribir({ ...b, tipo: "texto", punta, pts: [q], auto: true }, false, { pt: q, lado: x >= 0 ? "izq" : "der", nube: nube?.id });
     }
     if (a.tipo === "texto") {
       // Arrastrando, el cuadro tiene ancho fijo; con un toque, el del texto.
@@ -350,7 +387,7 @@ export function crearHerramientas(v) {
       // Queda elegida para colocarla (como la lupa del generador de reportes).
       const b = { ...(a.tipo === "detalle" ? colocar(a) : a), id: id++ };
       herr = "mano";
-      sel = b.id;
+      solo(b.id);
       return poner([...lista, b]);
     }
     a.id = id++;
@@ -475,7 +512,7 @@ export function crearHerramientas(v) {
       fondo: caja ? a.fondo : "#ffffff", opac: caja ? a.opac ?? 1 : 1, auto: !cajaFija(a),
     };
     edicion = { a, existe, ancla };
-    sel = null;
+    solo(null);
     caja$.value = a.texto ?? "";
     $("tamNota").value = String(nota.tam);
     $("grosorNota").value = String(nota.grosor);
@@ -511,13 +548,13 @@ export function crearHerramientas(v) {
     edicion = null;
     caja$.blur();
     caja$.hidden = panel$.hidden = true;
-    if (existe) sel = a.id;
+    if (existe) solo(a.id);
     refrescar();
   }
 
   function confirmarNota() {
     if (!edicion) return;
-    const b = borrador(), { existe } = edicion, e = nota, t = b.texto.trimEnd();
+    const b = borrador(), { existe, ancla } = edicion, e = nota, t = b.texto.trimEnd();
     cerrarNota();
     estilo = { alin: e.alin, borde: e.borde, grosor: e.grosor, fondo: e.fondo, opac: e.opac };
     anotar("estiloTexto", estilo);
@@ -525,12 +562,14 @@ export function crearHerramientas(v) {
     color.dibujar = e.color;
     if (!t.trim()) {
       // Una nota que se queda sin texto, se borra.
-      if (existe) { sel = null; poner(lista.filter((o) => o.id !== b.id)); }
+      if (existe) { solo(null); poner(lista.filter((o) => o.id !== b.id)); }
       return;
     }
     b.texto = t;
-    if (existe) sustituir(b);
-    else poner([...lista, { ...b, id: id++ }]);
+    if (existe) return sustituir(b);
+    // La nota de una nube es también su comentario en la lista de observaciones.
+    const nb = ancla?.nube;
+    poner([...lista.map((o) => (o.id === nb && !o.coment ? { ...o, coment: t } : o)), { ...b, id: id++ }]);
   }
 
   function marcar({ pag, pt }) {
@@ -565,12 +604,12 @@ export function crearHerramientas(v) {
   // dibujo; orto y polar fijan la dirección desde el último punto, y el rastreo
   // alinea con puntos del dibujo por los que se ha pasado.
   const SIN_DIRECCION = ["rect", "resalte", "detalle", "conteo", "texto", "tabla"];
-  const precisa = () => !T[herr].libre && !["resaltar", "contar", "detallar", "tabla"].includes(T[herr].clase) && !["texto", "nube", "nubep"].includes(herr);
+  const precisa = () => !T[herr].libre && ["medir", "dibujar"].includes(T[herr].clase) && !["texto", "nube", "nubep"].includes(herr);
   const angulo = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 
   /** Tramos rectos de una anotación (para punto medio, perpendicular y paralelo). */
   function tramos(a) {
-    if (!["distancia", "cadena", "area", "linea", "polilinea", "rect", "flecha", "calibrar"].includes(a.tipo)) return [];
+    if (!["distancia", "cadena", "area", "linea", "polilinea", "rect", "flecha", "calibrar", "angulo"].includes(a.tipo)) return [];
     const p = a.tipo === "rect" ? esquinas(a.pts) : a.pts, r = [];
     for (let i = 1; i < p.length; i++) r.push([p[i - 1], p[i]]);
     if ((a.tipo === "rect" || a.tipo === "area") && p.length > 2) r.push([p[p.length - 1], p[0]]);
@@ -597,7 +636,7 @@ export function crearHerramientas(v) {
     const { pt } = crudo?.pag === pag ? crudo : v.aHoja(x, y, pag);
     const plano = { pag, pt, tipo: null, x, y };
     const movida = gesto?.id && lista.find((a) => a.id === gesto.id);
-    if (movida ? ["detalle", "tabla"].includes(movida.tipo) || gesto.vertice == null : !precisa()) return plano;
+    if (movida ? ["detalle", "tabla", "foto"].includes(movida.tipo) || gesto.vertice == null : !precisa()) return plano;
     const r = (tactil ? 22 : 12) / v.cam.z, tol = r * 0.6;
     const base = SIN_DIRECCION.includes(herr) || curso?.colocando ? null : origen(curso);
     const fijo = !!base && orto !== mayus; // orto (o Mayús) manda sobre polar
@@ -607,7 +646,7 @@ export function crearHerramientas(v) {
       // Primero los vértices y puntos medios de las propias anotaciones.
       let m = null, mt = 0, dm = r * 0.8;
       for (const a of lista) {
-        if (a.pag !== pag || a.id === gesto?.id || A_MANO.includes(a.tipo) || a.tipo === "detalle" || esNube(a)) continue;
+        if (a.pag !== pag || a.id === gesto?.id || A_MANO.includes(a.tipo) || ["detalle", "sello", "foto"].includes(a.tipo) || esNube(a) || esRaya(a)) continue;
         if (tipos & 1) for (const q of a.tipo === "rect" ? esquinas(a.pts) : a.pts) {
           const d = dist(q, pt);
           if (d < dm) { dm = d; m = q; mt = 0; }
@@ -739,14 +778,28 @@ export function crearHerramientas(v) {
     if (pointerType === "pen") boli = true;
     // Escribiendo una nota: un clic fuera la termina (con el dedo se puede mover la hoja).
     if (edicion) { if (tactil) return false; confirmarNota(); return true; }
+    const suma = e.shiftKey || e.ctrlKey || e.metaKey; // añadir a lo elegido (o quitarlo)
+    const recuadrar = () => {
+      const c = v.aHoja(x, y) ?? v.aHoja(x, y, v.pagina()); // también desde fuera de la hoja
+      gesto = { recuadro: true, pag: c.pag, a: c.pt, b: c.pt, x, y, suma };
+      return true;
+    };
+    if (herr === "recuadro") return recuadrar();
     if (herr === "mano") {
       const t = tocada(x, y, tactil);
       if (!t) {
-        if (sel) { sel = null; refrescar(); }
+        if (suma && !tactil) return recuadrar();
+        if (elegidos().size) { solo(null); refrescar(); }
         return false;
       }
+      if (suma) { alternar(t.a.id); return true; }
+      if (varias.has(t.a.id)) {
+        // Arrastrar una de las elegidas las mueve todas; un clic sin mover se queda solo con ella.
+        gesto = { id: t.a.id, pag: t.a.pag, varias, antes: t.a, todas: lista, desde: v.aHoja(x, y, t.a.pag).pt, movido: false };
+        return true;
+      }
       const ya = sel === t.a.id;
-      sel = t.a.id;
+      solo(t.a.id);
       // Con el dedo, el primer toque solo selecciona y deja mover la hoja.
       if (!ya && tactil) { refrescar(); return false; }
       gesto = { id: t.a.id, pag: t.a.pag, vertice: t.vertice, antes: t.a, desde: v.aHoja(x, y, t.a.pag).pt, movido: false };
@@ -781,8 +834,10 @@ export function crearHerramientas(v) {
   }
 
   function mover(e) {
-    if (herr === "seltexto") return; // de eso se ocupa la selección de texto
+    if (DE_TEXTO.includes(herr)) return; // de eso se ocupa la selección de texto
     const { offsetX: x, offsetY: y } = e, tactil = e.pointerType !== "mouse";
+    if (gesto?.recuadro) { Object.assign(gesto, { b: v.aHoja(x, y, gesto.pag).pt, cruza: x < gesto.x }); return v.redibujar(); }
+    if (herr === "recuadro") return;
     if (curso?.libre) {
       const r = lienzo.getBoundingClientRect(), L = e.getCoalescedEvents?.() ?? [];
       for (const q of L.length ? L : [e]) {
@@ -799,6 +854,15 @@ export function crearHerramientas(v) {
     const g = gesto, a = lista.find((o) => o.id === g.id);
     if (!a) return;
     if (!g.movido) { g.movido = true; pasado.push(lista); futuro = []; }
+    if (g.varias) {
+      const q = v.aHoja(c.x, c.y, g.pag).pt, dx = q[0] - g.desde[0], dy = q[1] - g.desde[1];
+      lista = g.todas.map((o) => (g.varias.has(o.id) ? desplazada(o, dx, dy) : o));
+      return;
+    }
+    if (g.vertice === 1 && a.tipo === "foto") {
+      lista = lista.map((o) => (o === a ? { ...a, pts: estirarFoto(g.antes, c.pt) } : o));
+      return;
+    }
     let pts;
     if (g.vertice === 2 && a.tipo === "distancia") {
       lista = lista.map((o) => (o === a ? { ...a, desfase: desfaseHasta(a.pts, c.pt) } : o));
@@ -829,6 +893,15 @@ export function crearHerramientas(v) {
     }
     gesto = null;
     if (!g) return;
+    if (g.recuadro) {
+      const corto = Math.hypot(x - g.x, y - g.y) < 5, t = corto ? tocada(x, y, e.pointerType !== "mouse")?.a : null;
+      const cogidas = corto ? (t ? [t.id] : []) : lista.filter((a) => a.pag === g.pag && enRecuadro(a, g.a, g.b, g.cruza)).map((a) => a.id);
+      const l = [...(g.suma ? elegidos() : []), ...cogidas];
+      if (cogidas.length && herr !== "mano") elegir("mano");
+      seleccionar(l);
+      return refrescar();
+    }
+    if (g.varias && !g.movido) { solo(g.id); return refrescar(); }
     if (g.texto) {
       // Al soltar, en el mismo gesto: así en el iPhone se abre el teclado.
       const a = curso;
@@ -866,9 +939,235 @@ export function crearHerramientas(v) {
 
   // ---------- Selección ----------
 
+  const DE_TEXTO = ["seltexto", "subrayado", "tachado"];
+
+  function alternar(i) {
+    const s = new Set(elegidos());
+    if (!s.delete(i)) s.add(i);
+    seleccionar(s);
+    refrescar();
+  }
+
+  /** Copia de la anotación corrida (dx, dy) en la hoja. */
+  function desplazada(a, dx, dy) {
+    const m = (q) => [q[0] + dx, q[1] + dy], b = { ...a, pts: a.pts.map(m) };
+    if (a.punta) b.punta = m(a.punta);
+    return a.tipo === "detalle" ? sujetar(b) : b;
+  }
+
+  /** Líneas de una anotación tal como se ve: [{ q: puntos, lleno }]. */
+  function contornos(a) {
+    const r = [], ef = efectivos(a);
+    if (esCaja(a)) { const k = cajaTexto(a, ef.tam, a.giro ?? v.giro(a.pag)).esquinas; r.push({ q: [...k, k[0]], lleno: true }); }
+    for (const t of trazos(a, { giro: v.giro(a.pag), ...ef, tabla: a.tipo === "tabla" ? datosTabla(a) : undefined })) {
+      if (t.t === "I") r.push({ q: [...t.q, t.q[0]], lleno: true });
+      else if (t.t === "T") { const k = fondoDe(t.x, t.y, t.ang, t.texto, t.tam, t.al); r.push({ q: [...k, k[0]], lleno: false, rotulo: true }); }
+      else if (t.t === "P") for (const [o, ...n] of t.d) {
+        const q = r[r.length - 1]?.q;
+        if (o === "m") r.push({ q: [n], lleno: !!t.relleno });
+        else if (o === "h") q.push(q[0]);
+        else if (o === "l") q.push(n);
+        else { const p = q[q.length - 1]; q.push([0, 1].map((i) => (p[i] + 3 * n[i] + 3 * n[i + 2] + n[i + 4]) / 8), n.slice(4)); }
+      }
+    }
+    return r;
+  }
+  /** Lo que ocupa: [x0, y0, x1, y1] en la hoja. */
+  function cajaDe(l) {
+    const c = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const a of l) for (const { q } of contornos(a)) for (const [x, y] of q) { c[0] = Math.min(c[0], x); c[1] = Math.min(c[1], y); c[2] = Math.max(c[2], x); c[3] = Math.max(c[3], y); }
+    return c;
+  }
+  /** ¿La coge el recuadro? Entera dentro o, si `cruza`, con que la toque (como en CAD). */
+  function enRecuadro(a, p, q, cruza) {
+    const R = esquinas([p, q]), en = ([x, y]) => x >= R[0][0] && x <= R[2][0] && y >= R[0][1] && y <= R[2][1], l = contornos(a);
+    // Entera dentro: cuenta el dibujo, no los rótulos de sus medidas.
+    if (!cruza) return l.some((k) => !k.rotulo) && l.every((k) => k.rotulo || k.q.every(en));
+    return l.some((k) => k.q.some((x, i) => en(x) || (i && chocan([k.q[i - 1], x], R))) || (k.lleno && dentro(k.q, R[0])));
+  }
+
+  // ---------- Copiar, pegar y duplicar ----------
+
+  function copiar() {
+    const l = elegidas();
+    if (!l.length) return false;
+    copiado = { doc: clave, lista: l.map(comoSeVe) };
+    veces = 0;
+    pegadoEn = null;
+    anotar("copiado", copiado); // también para otra ventana o para otro plano
+    // Y se anota en el portapapeles del sistema: si había una imagen, ya no es lo último copiado.
+    navigator.clipboard?.writeText?.(`${l.length} ${l.length === 1 ? "anotación" : "anotaciones"} del visor de planos`).catch(() => {});
+    v.avisar(`${l.length === 1 ? "Copiada 1 anotación" : `Copiadas ${l.length} anotaciones`}. Pega en esta hoja o en otra.`, 2500);
+    refrescar();
+    return true;
+  }
+
+  // Lo copiado se guarda tal como se ve la hoja (las hojas pueden venir giradas, y se puede
+  // pegar en otro plano): así cae en el mismo sitio y del derecho.
+  const conPuntos = (a, m, giro) => ({ ...a, pts: a.pts.map(m), ...(a.punta ? { punta: m(a.punta) } : {}), ...(a.giro != null ? { giro: a.giro + giro } : {}) });
+  const comoSeVe = (a) => conPuntos(a, (q) => v.enVista(a.pag, q), -v.giro(a.pag));
+  const enHoja = (a, p) => conPuntos({ ...a, pag: p }, (q) => v.deVista(p, ...q), v.giro(p));
+
+  /** Añade copias de `l` en la hoja `p` corridas (dx, dy), y las deja elegidas. */
+  function ponerCopias(l, p, dx, dy) {
+    const nuevas = l.map((a) => {
+      const b = { ...desplazada(a, dx, dy), id: id++ };
+      if (a.escala) b.escala = escalaDe(p); // mide con la escala de la hoja en la que está
+      if (esObs(a)) Object.assign(b, { estado: "pendiente", alta: hoy() });
+      if (a.foto) pedirFoto(a.foto);
+      return b;
+    });
+    elegir("mano");
+    poner([...lista, ...nuevas]);
+    seleccionar(nuevas.map((a) => a.id));
+    refrescar();
+  }
+
+  /** Corrimiento hacia abajo a la derecha, tal como se ve la hoja: `n` pasos de 16 px. */
+  const paso16 = (p, n) => { const d = (16 * n) / v.cam.z, g = v.giro(p); return [d * (Math.cos(g) + Math.sin(g)), d * (Math.sin(g) - Math.cos(g))]; };
+
+  function duplicar() {
+    const l = elegidas();
+    if (!l.length) return false;
+    ponerCopias(l, l[0].pag, ...paso16(l[0].pag, 1));
+    return true;
+  }
+
+  function pegar() {
+    copiado = leer("copiado", copiado);
+    if (!copiado?.lista?.length) return v.avisar("No hay nada copiado. Elige anotaciones y pulsa Ctrl+C.", 3500);
+    const p = v.pagina(), suya = pegadoEn === clave + p || (copiado.doc === clave && copiado.lista.some((a) => a.pag === p));
+    // En otra hoja, en el mismo sitio; en la misma, un poco más allá para que se vea.
+    if (!suya) veces = 0;
+    let [dx, dy] = suya ? paso16(p, ++veces) : [0, 0];
+    pegadoEn = clave + p;
+    const l = copiado.lista.map((a) => enHoja(a, p));
+    const c = cajaDe(l), m = [(c[0] + c[2]) / 2 + dx, (c[1] + c[3]) / 2 + dy], [w, h] = v.tam(p);
+    const [u, t] = v.enVista(p, m), [sx, sy] = v.aPantalla(p, m).map((x) => x / v.dpr);
+    const lejos = sx < 0 || sy < 0 || sx > v.W || sy > v.H;
+    // Si cae fuera de la hoja (o en esta misma, donde ya no se está mirando), en el centro de lo que se ve.
+    if (u < 0 || t < 0 || u > w || t > h || (suya && lejos)) {
+      const q = v.enVista(p, v.aHoja(v.W / 2, v.H / 2, p).pt), n = v.deVista(p, cota(q[0], 0, w), cota(q[1], 0, h));
+      dx += n[0] - m[0]; dy += n[1] - m[1];
+    } else if (lejos) v.mirar(p, m);
+    ponerCopias(l, p, dx, dy);
+  }
+
+  function todas() {
+    const p = v.pagina(), l = lista.filter((a) => a.pag === p);
+    if (!l.length) return v.avisar("En esta hoja no hay anotaciones.", 2500);
+    elegir("mano");
+    seleccionar(l.map((a) => a.id));
+    refrescar();
+  }
+
+  // Pegar llega como suceso del navegador (así también vale una foto o una captura copiada).
+  addEventListener("paste", (e) => {
+    if (!v.doc || edicion || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || document.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    esperaPegar = false;
+    const f = [...(e.clipboardData?.files ?? [])].filter((x) => /^image\//.test(x.type));
+    if (f.length) ponerFotos(f); else pegar();
+  });
+
+  // ---------- Sellos ----------
+
+  const textoDeSello = () => (sello.texto === "otro" ? sello.otro.trim() || "Sello" : sello.texto).toUpperCase();
+  /** Letra del sello según el tamaño de la hoja. */
+  const tamDeSello = (p) => { const q = Math.max(...v.tam(p)) / 45; return [6, 9, 12, 18, 28, 48, 72].reduce((m, x) => (Math.abs(x - q) < Math.abs(m - q) ? x : m)); };
+
+  // ---------- Fotos ----------
+  // La anotación solo lleva el número de su foto; la imagen (JPEG reducido) se guarda
+  // aparte, en la base de datos del navegador, que tiene mucho más sitio.
+
+  const LADO = 1600, fotos = new Map(); // número → { img, b64, w, h }, o la promesa mientras llega
+  let base$ = null;
+  const base = () => (base$ ??= new Promise((ok, mal) => {
+    const r = indexedDB.open("visor-planos", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("fotos", { keyPath: "id" });
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => mal(r.error);
+  }));
+  const enBase = async (modo, f) => {
+    const b = await base();
+    return new Promise((ok, mal) => { const t = b.transaction("fotos", modo), r = f(t.objectStore("fotos")); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => mal(t.error); });
+  };
+  async function aImagen(d) {
+    const img = new Image();
+    img.src = "data:image/jpeg;base64," + d.b64;
+    await img.decode();
+    return { ...d, img };
+  }
+  function pedirFoto(i) {
+    if (!fotos.has(i)) {
+      fotos.set(i, enBase("readonly", (t) => t.get(i)).then((d) => (d ? aImagen(d) : null)).catch(() => null)
+        .then((f) => { fotos.set(i, f); v.redibujar(); return f; }));
+    }
+    return fotos.get(i);
+  }
+
+  async function ponerFotos(archivos) {
+    if (!v.doc) return;
+    const nuevas = [], p = v.pagina(), g = v.giro(p), [w, h] = v.tam(p);
+    let sinSitio = false;
+    v.avisar("Preparando la foto…");
+    for (const f of archivos) {
+      try {
+        const m = await createImageBitmap(f), k = Math.min(1, LADO / Math.max(m.width, m.height)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(m.width * k)); c.height = Math.max(1, Math.round(m.height * k));
+        const x = c.getContext("2d");
+        x.fillStyle = "#ffffff"; // lo transparente, blanco
+        x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(m, 0, 0, c.width, c.height);
+        m.close();
+        const d = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, b64: c.toDataURL("image/jpeg", 0.85).split(",")[1], w: c.width, h: c.height, alta: Date.now() };
+        fotos.set(d.id, await aImagen(d));
+        await enBase("readwrite", (t) => t.put(d)).catch(() => { sinSitio = true; });
+        // En el centro de lo que se ve, a un tamaño cómodo.
+        const lado = Math.min((0.35 * Math.min(v.W, v.H * 1.4)) / v.cam.z, 0.4 * Math.max(w, h)), e = lado / Math.max(d.w, d.h), W = d.w * e, H = d.h * e;
+        const q = v.enVista(p, v.aHoja(v.W / 2, v.H / 2, p).pt), o = v.deVista(p, cota(q[0], 0, w), cota(q[1], 0, h)), co = Math.cos(g), si = Math.sin(g), n = nuevas.length * 0.12 * lado;
+        const Q = (a, b) => [o[0] + co * (a + n) + si * (b + n), o[1] + si * (a + n) - co * (b + n)];
+        nuevas.push({ id: id++, tipo: "foto", pag: p, pts: [Q(-W / 2, -H / 2), Q(W / 2, H / 2)], foto: d.id, giro: g, color: "#0b5cd5", grosor: 1, tam });
+      } catch (e) { console.warn("Foto:", e); }
+    }
+    if (!nuevas.length) return v.avisar("No se pudo leer esa imagen.", 4000);
+    elegir("mano");
+    poner([...lista, ...nuevas]);
+    seleccionar(nuevas.map((a) => a.id));
+    refrescar();
+    v.avisar(sinSitio ? "El navegador no deja guardar la foto: guarda el PDF antes de cerrar para no perderla." : "Arrastra la foto para colocarla; su esquina la cambia de tamaño.", sinSitio ? 8000 : 3500);
+  }
+
+  /** Esquinas de la foto al llevar la de abajo a la derecha hacia `q`, sin deformarla. */
+  function estirarFoto(a, q) {
+    const g = fotoDe(a), co = Math.cos(a.giro ?? 0), si = Math.sin(a.giro ?? 0), dx = q[0] - a.pts[0][0], dy = q[1] - a.pts[0][1];
+    const k = Math.max((co * dx + si * dy) / g.W, (si * dx - co * dy) / g.H, 12 / v.cam.z / Math.min(g.W, g.H));
+    return [a.pts[0], g.Q(g.W * k, g.H * k)];
+  }
+
+  // Las fotos que ya no usa ningún plano se quitan (con una semana de margen).
+  setTimeout(async () => {
+    try {
+      const usadas = new Set();
+      for (let i = 0; i < localStorage.length; i++) for (const m of (localStorage.getItem(localStorage.key(i)) ?? "").matchAll(/"foto":"([\w-]+)"/g)) usadas.add(m[1]);
+      for (const i of await enBase("readonly", (t) => t.getAllKeys())) {
+        if (!usadas.has(i) && !fotos.has(i) && Date.now() - parseInt(i.split("-")[0], 36) > 7 * 864e5) await enBase("readwrite", (t) => t.delete(i));
+      }
+    } catch { /* sin base de datos (navegación privada) */ }
+  }, 8000);
+
+  // ---------- Subrayar y tachar texto ----------
+
+  function marcarTexto({ pag, cajas, texto }) {
+    const alto = cajas.reduce((m, q) => m + dist(q[0], q[3]), 0) / cajas.length;
+    poner([...lista, { id: id++, tipo: herr, pag, pts: cajas.flat(), texto, color: color.rayar, grosor: +Math.max(0.3, alto * 0.07).toFixed(2), tam }]);
+  }
+
   /** Puntos que se pueden arrastrar de la elegida. La nota con cuadro, solo la
    *  esquina de abajo a la derecha: cambia el ancho (y el alto mínimo). */
   const asas = (s) => s.tipo === "distancia" && s.pts.length === 2 ? [...s.pts, centro(lineaDeCota(s))] // la tercera mueve la línea de cota
+    : s.tipo === "foto" ? [null, s.pts[1]] // la esquina de abajo a la derecha
+    : esRaya(s) || s.tipo === "sello" ? []
     : esCaja(s) ? [null, cajaTexto(s, efectivos(s).tam, s.giro ?? v.giro(s.pag)).esquinas[2], s.punta] // esquina y punta de la directriz
     : A_MANO.includes(s.tipo) ? [s.pts[0], s.pts[s.pts.length - 1]] : s.pts;
 
@@ -889,6 +1188,9 @@ export function crearHerramientas(v) {
     if (a.tipo === "conteo") return dist(p[0], q) < tm * 0.75 + r / 2;
     if (a.tipo === "circulo") return Math.abs(dist(p[0], q) - dist(p[0], p[1])) < r || dist(p[0], q) < r;
     if (a.tipo === "resalte") return dentro(esquinas(p), q);
+    if (a.tipo === "foto") return dentro(fotoDe(a).esquinas, q);
+    if (a.tipo === "sello") return dentro(selloDe(a).esquinas, q);
+    if (esRaya(a)) return renglones(a).some((k) => dentro(k, q));
     if (a.tipo === "tabla") return dentro(tablaDe(a, datosTabla(a), v.giro(a.pag)).esquinas, q);
     if (a.tipo === "detalle") {
       const g = lupaDe(a), en = ([x0, y0, x1, y1]) => q[0] > x0 - r && q[0] < x1 + r && q[1] > y0 - r && q[1] < y1 + r;
@@ -926,7 +1228,7 @@ export function crearHerramientas(v) {
   function efectivos(a, fina = anotFinas) {
     const z = v.cam.z;
     // La tabla es parte del plano; e imprimiendo (o la hoja como imagen) no cuenta la vista.
-    if (a.tipo === "tabla" || imprimiendo) return { w: a.grosor, tam: a.tam, min: 0 };
+    if (a.tipo === "tabla" || a.tipo === "sello" || imprimiendo) return { w: a.grosor, tam: a.tam, min: 0 };
     // Las notas con cuadro llevan el borde que se eligió (las finas no lo adelgazan).
     if (esCaja(a)) return { w: Math.max(a.grosor, 1 / z), tam: a.tam, min: 0 };
     const r = { w: Math.max(a.grosor, 1 / z), tam: a.tam, min: 0 };
@@ -971,7 +1273,7 @@ export function crearHerramientas(v) {
   function pintarUna(ctx, a, num, fina = anotFinas, velo = 1) {
     const g = v.giro(a.pag), z = v.cam.z * v.dpr, S = (x, y) => v.aPantalla(a.pag, [x, y]);
     // Finas, los rellenos y el fondo de los rótulos dejan ver el plano de debajo.
-    const veo = fina && a.tipo !== "tabla" && !esCaja(a) ? (a.tipo === "conteo" ? 0.8 : 0.55) : 1;
+    const veo = fina && a.tipo !== "tabla" && a.tipo !== "sello" && !esCaja(a) ? (a.tipo === "conteo" ? 0.8 : 0.55) : 1;
     for (const t of trazos(a, { giro: g, num, ...efectivos(a, fina), tabla: a.tipo === "tabla" ? datosTabla(a) : undefined })) {
       ctx.save();
       if (t.t === "Z" && imprimiendo) { /* el recuadro ampliado necesita la vista */ } else if (t.t === "Z") {
@@ -981,6 +1283,20 @@ export function crearHerramientas(v) {
           v.pintarHojas();
           nitido(ctx, "d" + a.id, a.pag, [Math.max(0, caja[0]), Math.max(0, caja[1]), Math.min(lienzo.width, caja[2]), Math.min(lienzo.height, caja[3])]);
         });
+      } else if (t.t === "I") {
+        const [q0, q1, , q3] = t.q.map((q) => S(...q)), f = fotos.get(t.foto);
+        if (f?.img) {
+          ctx.imageSmoothingQuality = "high";
+          ctx.transform(q1[0] - q0[0], q1[1] - q0[1], q3[0] - q0[0], q3[1] - q0[1], q0[0], q0[1]);
+          ctx.drawImage(f.img, 0, 0, 1, 1);
+        } else {
+          // Aún no ha llegado, o no está en este equipo.
+          if (f === undefined) pedirFoto(t.foto);
+          trazar(ctx, [["m", ...t.q[0]], ["l", ...t.q[1]], ["l", ...t.q[2]], ["l", ...t.q[3]], ["h"], ["m", ...t.q[0]], ["l", ...t.q[2]], ["m", ...t.q[1]], ["l", ...t.q[3]]], S);
+          ctx.strokeStyle = "#7b8794";
+          ctx.lineWidth = v.dpr;
+          ctx.stroke();
+        }
       } else if (t.t === "P") {
         trazar(ctx, t.d, S);
         if (t.mult) ctx.globalCompositeOperation = "multiply";
@@ -1060,6 +1376,26 @@ export function crearHerramientas(v) {
       }
       ctx.restore();
     }
+    // Sin esquinas que arrastrar (o con varias elegidas): un marco alrededor de cada una.
+    const marco = ([x0, y0, x1, y1], pag, m) => {
+      const q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((o) => v.aPantalla(pag, o)), xs = q.map((o) => o[0]), ys = q.map((o) => o[1]), x = Math.min(...xs) - m, y = Math.min(...ys) - m;
+      return [x, y, Math.max(...xs) + m - x, Math.max(...ys) + m - y];
+    };
+    ctx.save();
+    ctx.lineWidth = 1.5 * d;
+    ctx.strokeStyle = "#0b5cd5";
+    ctx.setLineDash([5 * d, 3 * d]);
+    for (const a of varias.size ? elegidas() : s && !asas(s).some(Boolean) ? [s] : []) ctx.strokeRect(...marco(cajaDe([a]), a.pag, 4 * d));
+    if (gesto?.recuadro) {
+      // Como en CAD: azul y continuo si coge lo de dentro; verde a trazos si también lo que toca.
+      const r = marco([...gesto.a, ...gesto.b], gesto.pag, 0);
+      ctx.strokeStyle = gesto.cruza ? "#0e8a43" : "#0b5cd5";
+      ctx.fillStyle = gesto.cruza ? "rgb(14 138 67 / .10)" : "rgb(11 92 213 / .10)";
+      if (!gesto.cruza) ctx.setLineDash([]);
+      ctx.fillRect(...r);
+      ctx.strokeRect(...r);
+    }
+    ctx.restore();
     pintarRastro(ctx);
     if (!cursor || (herr === "mano" && gesto?.vertice == null)) return;
     if (lupa && !T[herr].libre && !T[herr].sinLupa) pintarLupa(ctx);
@@ -1282,6 +1618,18 @@ export function crearHerramientas(v) {
     if (c && k === "z") { if (e.shiftKey) rehacer(); else deshacer(); return true; }
     if (c && k === "y") { rehacer(); return true; }
     if (c && k === "s") { guardar(); return true; }
+    if (c && !e.altKey && !e.shiftKey && !curso) {
+      if (k === "a") { todas(); return true; }
+      if (k === "d") { duplicar(); return true; } // (que el navegador no abra sus favoritos)
+      if (k === "c") return copiar();
+      if (k === "x") { if (!copiar()) return false; borrar(); return true; }
+      if (k === "v") {
+        // Lo atiende el suceso «paste»; si el navegador no lo manda, se pega desde aquí.
+        esperaPegar = true;
+        setTimeout(() => { if (esperaPegar) { esperaPegar = false; pegar(); } }, 200);
+        return false;
+      }
+    }
     const f = { F3: "iman", F8: "orto", F10: "polar", F11: "rastreo" }[e.key];
     if (f) { conmutar(f); return true; }
     if (c || e.altKey) return false;
@@ -1289,14 +1637,14 @@ export function crearHerramientas(v) {
       rastro = []; paralela = null;
       quitados = null;
       if (curso) { curso = null; $("medida").value = ""; refrescar(); }
-      else if (sel) { sel = null; refrescar(); }
+      else if (elegidos().size) { solo(null); refrescar(); }
       else if (herr !== "mano") elegir("mano");
       return true;
     }
     if (e.key === "Enter" && curso) { if (!escrita()) terminar(); return true; }
     if (e.key === "Enter" && !curso && elegida()?.tipo === "texto") { escribir(elegida(), true); return true; }
     if (e.key === "Delete" || e.key === "Backspace") {
-      if (curso) deshacer(); else if (sel) borrar(); else return false;
+      if (curso) deshacer(); else if (elegidos().size) borrar(); else return false;
       return true;
     }
     if (curso && k === "c" && !e.shiftKey && cerrar()) return true;
@@ -1306,8 +1654,9 @@ export function crearHerramientas(v) {
       $("medida").value += e.key;
       return true;
     }
-    if (e.shiftKey) return false; // Mayús+letra: atajos de la aplicación
-    const h = Object.keys(T).find((n) => T[n].k === k);
+    if (e.shiftKey && k === "o") { comentar(); return true; }
+    // Las demás con Mayús son atajos de la aplicación.
+    const h = Object.keys(T).find((n) => T[n].k === (e.shiftKey ? "⇧" + k : k));
     if (h) elegir(h);
     return !!h;
   }
@@ -1320,10 +1669,16 @@ export function crearHerramientas(v) {
     for (const a of lista) {
       const e = a.escala ?? PAPEL, g = v.giro(a.pag), tb = a.tipo === "tabla" ? datosTabla(a) : undefined;
       const pts = a.tipo === "resalte" ? esquinas(a.pts) : tb ? tablaDe(a, tb, g).esquinas : esNube(a) ? contornoNube(a) : a.tipo === "arco" ? puntosArco(a.pts) : a.pts;
-      const texto = tb ? tb.filas.map((f) => `${f.nombre}: ${f.x}`).join(" · ") : a.tipo === "arco" ? `${a.grupo || "Arco"}: ${numero(largoArco(a.pts) * e.porPt, e.unidad)} ${e.unidad}` : a.texto;
-      L.push(["A", a.pag, SUBTIPO[a.tipo], rgb(a.color), limpio(texto), limpio(a.grupo), NOMBRE[a.tipo] ? a.tipo : "-", e.porPt, e.unidad, e.nombre, n.get(a.id) ?? 0, pts.flat().map(N).join(",")]);
+      const texto = tb ? tb.filas.map((f) => `${f.nombre}: ${f.x}`).join(" · ") : a.tipo === "arco" ? `${a.grupo || "Arco"}: ${numero(largoArco(a.pts) * e.porPt, e.unidad)} ${e.unidad}` : a.tipo === "angulo" ? `Ángulo: ${numero(grados(a.pts), "°")}°` : a.tipo === "sello" ? [a.texto, a.fecha].filter(Boolean).join(" ") : a.texto;
+      // El comentario y el estado de las observaciones van también en el PDF.
+      const nota = esObs(a) ? [a.coment, `(${ESTADOS[a.estado ?? "pendiente"]})`].filter(Boolean).join(" ") : "";
+      L.push(["A", a.pag, SUBTIPO[a.tipo], rgb(a.color), limpio([texto, nota].filter(Boolean).join(" - ")), limpio(a.grupo), NOMBRE[a.tipo] ? a.tipo : "-", e.porPt, e.unidad, e.nombre, n.get(a.id) ?? 0, pts.flat().map(N).join(",")]);
       for (const t of trazos(a, { giro: g, num: n.get(a.id), tabla: tb })) {
         if (t.t === "P") L.push(["P", t.trazo ? rgb(t.trazo) : "-", N(t.w), t.dash ? t.dash.map(N).join(",") : "-", t.relleno ? rgb(t.relleno) : "-", t.alfa, t.mult ? 1 : 0, t.d.map(([o, ...q]) => [o, ...q.map(N)].join(" ")).join(" ")]);
+        else if (t.t === "I") {
+          const f = fotos.get(t.foto), [q0, , q2, q3] = t.q; // arriba-izq., abajo-der. y abajo-izq.
+          if (f?.b64) L.push(["I", [q2[0] - q3[0], q2[1] - q3[1], q0[0] - q3[0], q0[1] - q3[1], ...q3].map(N).join(","), f.w, f.h, f.b64]);
+        }
         else if (t.t === "Z") L.push(["Z", [t.k, t.a[0] - t.k * t.de[0], t.a[1] - t.k * t.de[1]].map(N).join(","), t.d.map(([o, ...q]) => [o, ...q.map(N)].join(" ")).join(" ")]);
         else L.push(["T", N(t.x), N(t.y), t.ang.toFixed(6), N(t.tam), rgb(t.color), t.al, t.fondo ? 1 : 0, limpio(t.texto)]);
       }
@@ -1344,6 +1699,7 @@ export function crearHerramientas(v) {
     if (curso) terminar();
     if (!lista.length) return v.avisar("Todavía no hay anotaciones que guardar.", 4000);
     v.avisar("Guardando…");
+    const sinFoto = (await Promise.all(lista.filter((a) => a.foto).map((a) => pedirFoto(a.foto)))).filter((f) => !f).length;
     const r = await v.geo({ tipo: "anotar", lote: enLote() });
     if (!r.cola) {
       return v.avisar(/cifrad/i.test(r.error ?? "")
@@ -1352,7 +1708,7 @@ export function crearHerramientas(v) {
     }
     // El original no se toca: las anotaciones van añadidas al final.
     descargar(new Blob([v.archivo, r.cola], { type: "application/pdf" }), "-anotado.pdf");
-    v.avisar("PDF descargado con las anotaciones.", 5000);
+    v.avisar(sinFoto ? `PDF descargado, pero faltan ${sinFoto} fotos que no están en este equipo.` : "PDF descargado con las anotaciones.", sinFoto ? 9000 : 5000);
   }
 
   const mediciones = () => lista.filter((a) => NOMBRE[a.tipo]).sort((a, b) => a.pag - b.pag);
@@ -1362,6 +1718,7 @@ export function crearHerramientas(v) {
     const m = new Map();
     for (const a of mediciones()) {
       if (pag != null && a.pag !== pag) continue;
+      if (!familia(a.tipo)) continue; // los ángulos no se suman
       const { v: x, u } = valor(a), clase = familia(a.tipo), k = `${clase}|${a.grupo}|${u}`;
       const t = m.get(k) ?? { grupo: a.grupo || (a.tipo === "area" ? "Áreas" : "Longitudes"), nombre: a.grupo ?? "", clase, u, x: 0, n: 0, color: a.color };
       t.x += x;
@@ -1483,9 +1840,12 @@ export function crearHerramientas(v) {
   }
   const cifra = (x, u) => (u === "ud" ? String(x) : numero(x, u));
 
+  // Un texto que empiece por = + - @ Excel lo tomaría por una fórmula.
+  const q = (s) => `"${String(s).replace(/^([=+@-])/, "'$1").replace(/"/g, '""')}"`;
+  const enCsv = (F, sufijo) => descargar(new Blob(["\ufeff" + F.map((f) => f.join(";")).join("\r\n")], { type: "text/csv" }), sufijo);
+
   function excel() {
-    // Un texto que empiece por = + - @ Excel lo tomaría por una fórmula.
-    const q = (s) => `"${String(s).replace(/^([=+@-])/, "'$1").replace(/"/g, '""')}"`, d = (x) => x.toFixed(3).replace(".", ",");
+    const d = (x) => x.toFixed(3).replace(".", ",");
     const F = [["Hoja", "Tipo", "Grupo", "Valor", "Unidad", "Perímetro", "Escala"].map(q)];
     for (const a of mediciones()) {
       const x = valor(a), ct = a.tipo === "conteo";
@@ -1493,7 +1853,93 @@ export function crearHerramientas(v) {
     }
     F.push([], ["Total por grupo", "Cantidad", "Suma", "Unidad"].map(q));
     for (const t of totales()) F.push([q(t.grupo), t.n, t.u === "ud" ? t.x : d(t.x), q(t.u)]);
-    descargar(new Blob(["\ufeff" + F.map((f) => f.join(";")).join("\r\n")], { type: "text/csv" }), "-mediciones.csv");
+    enCsv(F, "-mediciones.csv");
+  }
+
+  // ---------- Observaciones ----------
+
+  const ESTADOS = { pendiente: "Pendiente", resuelto: "Resuelto" };
+  const estadoDe = (a) => a.estado ?? "pendiente";
+  const nombreObs = (a) => (esNube(a) ? "Nube" : NOMBRE[a.tipo] ?? T[a.tipo].n);
+  const textoObs = (a) => a.coment ?? (a.tipo === "texto" || a.tipo === "sello" || esRaya(a) ? a.texto : "") ?? "";
+  const observaciones = () => lista.filter(esObs).sort((a, b) => a.pag - b.pag || a.id - b.id);
+
+  /** Abre la lista de observaciones; si hay una marca elegida, la apunta y deja escribir su comentario. */
+  function comentar() {
+    const s = elegida();
+    if (s && !esObs(s)) sustituir({ ...s, estado: "pendiente", alta: hoy() });
+    if (s) filtroObs = "todas";
+    verObs = true;
+    $("panel").hidden = false;
+    refrescar();
+    if (s) { const t = filasObs.get(s.id)?.querySelector("textarea"); t?.scrollIntoView({ block: "nearest" }); t?.focus(); }
+  }
+
+  function excelObs() {
+    const F = [["Nº", "Hoja", "Tipo", "Comentario", "Estado", "Fecha"].map(q)];
+    observaciones().forEach((a, i) => F.push([i + 1, a.pag + 1, q(nombreObs(a)), q(textoObs(a)), q(ESTADOS[estadoDe(a)]), q(a.alta ?? "")]));
+    enCsv(F, "-observaciones.csv");
+  }
+
+  // Cada fila se reaprovecha: así no se pierde el foco ni el clic mientras se escribe.
+  const filasObs = new Map();
+  function filaObs(i) {
+    const f = crear("li"), cab = crear("div", "cab"), t = crear("textarea"), a = () => lista.find((o) => o.id === i);
+    const ir = boton("", () => {
+      const o = a(), c = cajaDe([o]);
+      elegir("mano");
+      solo(i);
+      v.mirar(o.pag, [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2]);
+      refrescar();
+    });
+    const es = boton("", () => sustituir({ ...a(), estado: estadoDe(a()) === "resuelto" ? "pendiente" : "resuelto" }));
+    const fuera = boton("", () => { const { estado, alta, coment, ...o } = a(); sustituir(o); });
+    ir.className = "ir"; es.className = "estadoObs"; fuera.className = "ico quitar";
+    ir.title = "Ir a la marca";
+    fuera.innerHTML = icono("cerrar");
+    fuera.title = "Quitar de la lista (la marca se queda en el plano)";
+    fuera.setAttribute("aria-label", "Quitar de la lista");
+    t.rows = 2;
+    t.placeholder = "Comentario";
+    t.onchange = () => sustituir({ ...a(), coment: t.value.trim() });
+    t.onkeydown = (e) => { if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); e.stopPropagation(); t.blur(); lienzo.focus(); } };
+    cab.append(ir, es, fuera);
+    f.append(cab, t);
+    f.pinta = (o, n) => {
+      const e = estadoDe(o);
+      if (f.dataset.icono !== o.tipo) { f.dataset.icono = o.tipo; ir.innerHTML = icono(o.tipo); ir.append(crear("b"), crear("small")); }
+      ir.children[1].textContent = `${n}. ${nombreObs(o)}`;
+      ir.children[2].textContent = `Hoja ${o.pag + 1}${o.alta ? " · " + o.alta : ""}`;
+      ir.firstChild.style.color = o.color;
+      ir.setAttribute("aria-pressed", String(elegidos().has(o.id)));
+      es.textContent = ESTADOS[e];
+      es.title = e === "resuelto" ? "Volver a dejarla pendiente" : "Darla por resuelta";
+      f.dataset.estado = e;
+      fuera.hidden = esNube(o);
+      if (document.activeElement !== t) t.value = textoObs(o);
+      t.setAttribute("aria-label", `Comentario de la observación ${n}`);
+    };
+    return f;
+  }
+
+  function pintarObs() {
+    const l = observaciones(), pend = l.filter((a) => estadoDe(a) === "pendiente").length;
+    $("cuentaObs").textContent = l.length ? `${l.length} ${l.length === 1 ? "observación" : "observaciones"} · ${pend} ${pend === 1 ? "pendiente" : "pendientes"}` : "Las nubes de revisión aparecen aquí solas. Para apuntar cualquier otra marca, elígela y pulsa Comentar.";
+    for (const b of $("filtroObs").children) b.setAttribute("aria-pressed", String(b.dataset.ver === filtroObs));
+    $("filtroObs").hidden = !l.length;
+    $("excelObs").disabled = !l.length;
+    for (const i of filasObs.keys()) if (!l.some((a) => a.id === i)) { filasObs.get(i).remove(); filasObs.delete(i); }
+    let antes = null;
+    l.forEach((a, n) => {
+      if (!filasObs.has(a.id)) filasObs.set(a.id, filaObs(a.id));
+      const f = filasObs.get(a.id);
+      f.pinta(a, n + 1);
+      f.hidden = filtroObs !== "todas" && estadoDe(a) !== filtroObs;
+      // Solo se mueve si no está ya en su sitio (moverla le quitaría el foco).
+      const sitio = antes ? antes.nextSibling : $("listaObs").firstChild;
+      if (sitio !== f) $("listaObs").insertBefore(f, sitio);
+      antes = f;
+    });
   }
 
   // ---------- Interfaz ----------
@@ -1534,7 +1980,7 @@ export function crearHerramientas(v) {
     return b;
   });
   function enseñar(i, h) {
-    const b = botonesG[i], t = `${T[h].n} (${T[h].k.toUpperCase()})`;
+    const b = botonesG[i], t = `${T[h].n} (${teclaDe(h)})`;
     b.innerHTML = icono(h);
     b.dataset.h = h;
     b.title = t;
@@ -1544,7 +1990,7 @@ export function crearHerramientas(v) {
   function desplegar(i, alternar = true) {
     const f = botonesG[i].nextElementSibling;
     if (!alternar && menuDe === f) return;
-    abrirMenu(f, null, () => GRUPOS[i].map((h) => [T[h].n, herr === h, () => elegir(h), true, h, T[h].k.toUpperCase(), h]));
+    abrirMenu(f, null, () => GRUPOS[i].map((h) => [T[h].n, herr === h, () => elegir(h), true, h, teclaDe(h), h]));
     // En la barra del costado, el grupo se abre a la derecha del botón.
     if (!estrecha()) {
       const r = botonesG[i].getBoundingClientRect(), m = $("menu");
@@ -1566,6 +2012,7 @@ export function crearHerramientas(v) {
       if (estrecha() && !cs.classList.contains("abierto")) { cs.classList.add("abierto"); return; }
       cs.classList.remove("abierto");
       const s = elegida();
+      if (varias.size) return poner(lista.map((a) => (varias.has(a.id) ? { ...a, color: c } : a)));
       if (claseActual()) color[claseActual()] = c;
       if (!s) return refrescar();
       // El color identifica al elemento contado: cambia en todos los suyos.
@@ -1611,7 +2058,7 @@ export function crearHerramientas(v) {
   alCambiar("guias", (e) => { conGuias = e.checked; deLupa({ guias: conGuias }); });
   alCambiar("tamTexto", (e, s) => {
     const n = +e.value;
-    if (tipoActual() === "tabla") tamTabla = n; else tam = n;
+    if (tipoActual() === "tabla") tamTabla = n; else if (tipoActual() === "sello") tamSello = n; else tam = n;
     if (s) sustituir({ ...s, tam: n });
   });
   alCambiar("desfase", (e, s) => {
@@ -1645,6 +2092,29 @@ export function crearHerramientas(v) {
   });
   $("terminar").onclick = () => { if (!escrita()) terminar(); };
   $("borrar").onclick = borrar;
+  $("duplicar").onclick = duplicar;
+  $("copiarSel").onclick = copiar;
+  $("pegar").onclick = pegar;
+  $("comentar").onclick = comentar;
+  $("excelObs").onclick = excelObs;
+  $("archivoFoto").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) ponerFotos(f); };
+  for (const b of document.querySelectorAll("[data-panel]")) b.onclick = () => { verObs = b.dataset.panel === "obs"; refrescar(); };
+  for (const b of $("filtroObs").children) b.onclick = () => { filtroObs = b.dataset.ver; refrescar(); };
+  // Sello: el elegido en la lista (con su color) o uno propio.
+  $("textoSello").append(...SELLOS.map(([t]) => new Option(t, t)), new Option("Otro…", "otro"));
+  const cambiaSello = (n) => {
+    Object.assign(sello, n);
+    anotar("sello", sello);
+    const s = elegida(), c = n.texto && SELLOS.find(([t]) => t === n.texto)?.[1];
+    if (c) color.sellar = c;
+    if (s?.tipo === "sello") sustituir({ ...s, texto: textoDeSello(), color: c ?? s.color, fecha: sello.fecha ? s.fecha ?? hoy() : null });
+    else refrescar();
+  };
+  color.sellar = SELLOS.find(([t]) => t === sello.texto)?.[1] ?? color.sellar;
+  $("textoSello").onchange = (e) => { cambiaSello({ texto: e.target.value }); if (sello.texto === "otro") $("otroSello").focus(); else lienzo.focus(); };
+  $("otroSello").onchange = (e) => cambiaSello({ otro: e.target.value });
+  $("otroSello").onkeydown = (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); lienzo.focus(); } };
+  $("fechaSello").onchange = (e) => { cambiaSello({ fecha: e.target.checked }); lienzo.focus(); };
   $("editarTexto").onclick = () => escribir(elegida(), true);
   $("escala").onclick = async () => { if (v.doc) { await Promise.race([detectar(v.pagina()), new Promise((f) => setTimeout(f, 1500))]); abrirEscala(); } };
   $("calibrar").onclick = () => { $("dlgEscala").close(); elegir("calibrar"); };
@@ -1733,13 +2203,25 @@ export function crearHerramientas(v) {
     for (const b of barra.querySelectorAll("[data-h]")) b.setAttribute("aria-pressed", String(b.dataset.h === herr));
     $("deshacer").disabled = !pasado.length && !curso;
     $("rehacer").disabled = curso ? quitados?.a !== curso : !quitados && !futuro.length;
-    lienzo.classList.toggle("preciso", herr !== "mano" && herr !== "seltexto");
-    lienzo.classList.toggle("texto", herr === "seltexto");
-    const pista = s ? T[t].n : curso?.nube ? "Marca dónde va el texto de la nube (Intro: sin nota)." : t === "distancia" && desplazar ? (curso?.colocando ? "Marca por dónde pasa la cota (Intro: sin desplazar)." : "Marca los dos extremos y luego dónde va la cota.") : T[t].pista;
+    lienzo.classList.toggle("preciso", herr !== "mano" && !DE_TEXTO.includes(herr));
+    lienzo.classList.toggle("texto", DE_TEXTO.includes(herr));
+    const pista = varias.size ? `${varias.size} anotaciones elegidas` : s ? T[t].n : curso?.nube ? "Marca dónde va el texto de la nube (Intro: sin nota)." : t === "distancia" && desplazar ? (curso?.colocando ? "Marca por dónde pasa la cota (Intro: sin desplazar)." : "Marca los dos extremos y luego dónde va la cota.") : T[t].pista;
     if ($("pista").textContent !== pista) { $("pista").textContent = pista; mostrarPista(); }
 
-    $("colores").hidden = !k || calibra;
-    const c = s?.color ?? color[k];
+    const unColor = new Set(elegidas().map((a) => a.color)), hayElegidas = elegidos().size > 0;
+    $("colores").hidden = varias.size ? false : !k || calibra || t === "foto";
+    const c = varias.size ? (unColor.size === 1 || estrecha() ? [...unColor][0] : null) : s?.color ?? color[k];
+    $("acciones").hidden = !hayElegidas;
+    $("comentar").hidden = !s;
+    $("pegar").hidden = herr !== "mano" || !copiado; // también con algo elegido: se copia y se cambia de hoja
+    $("campoSello").hidden = t !== "sello";
+    if (t === "sello") {
+      const de = s ? SELLOS.find(([x]) => x.toUpperCase() === s.texto)?.[0] ?? "otro" : sello.texto;
+      $("textoSello").value = de;
+      $("otroSello").hidden = de !== "otro";
+      if (document.activeElement !== $("otroSello")) $("otroSello").value = s ? s.texto : sello.otro;
+      $("fechaSello").checked = s ? !!s.fecha : sello.fecha;
+    }
     for (const b of $("colores").children) b.setAttribute("aria-pressed", String(b.dataset.c === c));
     $("campoLupa").hidden = t !== "detalle";
     const fm = s?.forma ?? forma, au = s?.aumento ?? aumento;
@@ -1751,9 +2233,9 @@ export function crearHerramientas(v) {
     const op = t === "marcador" ? [6, 12, 20, 32] : [0.5, 1, 2, 4];
     if (+$("grosor").options[0]?.value !== op[0]) $("grosor").replaceChildren(...op.map((x) => new Option(`${String(x).replace(".", ",")} pt`, x)));
     $("grosor").value = s?.grosor ?? (t === "marcador" ? anchoMarca : t === "detalle" ? grosorDetalle : grosor);
-    $("campoGrosor").hidden = !k || calibra || ["texto", "llamada", "conteo", "resalte", "tabla"].includes(t);
-    $("tamTexto").value = s?.tam ?? (t === "tabla" ? tamTabla ?? tamDeTabla(v.pagina()) : tam);
-    $("campoTam").hidden = !["texto", "distancia", "conteo", "tabla", ...CON_COTAS].includes(t);
+    $("campoGrosor").hidden = !k || calibra || ["texto", "llamada", "conteo", "resalte", "tabla", "sello", "foto", "subrayado", "tachado"].includes(t);
+    $("tamTexto").value = s?.tam ?? (t === "tabla" ? tamTabla ?? tamDeTabla(v.pagina()) : t === "sello" ? tamSello ?? tamDeSello(v.pagina()) : tam);
+    $("campoTam").hidden = !["texto", "distancia", "conteo", "tabla", "angulo", "sello", ...CON_COTAS].includes(t);
     $("campoTabla").hidden = t !== "tabla";
     $("tablaHoja").setAttribute("aria-pressed", String((s?.alcance ?? alcance) === "hoja"));
     $("tablaTodas").setAttribute("aria-pressed", String((s?.alcance ?? alcance) === "todas"));
@@ -1778,7 +2260,6 @@ export function crearHerramientas(v) {
     $("campoMedida").hidden = !abierta || !curso.escala || calibra;
     $("unidadMedida").textContent = curso?.escala?.unidad ?? "";
     $("terminar").hidden = !abierta || !T[t].min;
-    $("borrar").hidden = !s;
     $("editarTexto").hidden = s?.tipo !== "texto";
 
     if (v.doc) {
@@ -1792,7 +2273,10 @@ export function crearHerramientas(v) {
     poner("verPanel", !$("panel").hidden);
     $("polar").title = `Rastreo polar cada ${paso}° (F10)`;
     $("iman").title = `Referencia a objetos: ${TIPOS.filter(([b]) => tipos & b).map(([, t]) => t.split(" ")[0].toLowerCase()).join(", ")} (F3)`;
-    if (!$("panel").hidden) pintarPanel();
+    $("tabMedidas").hidden = verObs;
+    $("tabObs").hidden = !verObs;
+    for (const b of document.querySelectorAll("[data-panel]")) b.setAttribute("aria-selected", String((b.dataset.panel === "obs") === verObs));
+    if (!$("panel").hidden) { if (verObs) pintarObs(); else pintarPanel(); }
     // En el móvil la barra de opciones se esconde si no tiene nada que ofrecer.
     $("opciones").classList.toggle("vacia", [...$("opciones").children].every((e) => e.id === "pista" || e.hidden || e.tagName === "DATALIST"));
     v.redibujar();
@@ -1840,7 +2324,7 @@ export function crearHerramientas(v) {
     // Los conteos ya salen sumados arriba: aquí, solo lo medido.
     $("detalle").replaceChildren(...n.filter((a) => a.tipo !== "conteo").map((a) => {
       const x = valor(a), f = crear("li");
-      const b = boton("", () => { herr = "mano"; sel = a.id; v.mirar(a.pag, a.tipo === "area" ? centro(a.pts) : a.pts[0]); refrescar(); });
+      const b = boton("", () => { herr = "mano"; solo(a.id); v.mirar(a.pag, a.tipo === "area" ? centro(a.pts) : a.pts[0]); refrescar(); });
       b.setAttribute("aria-pressed", String(a.id === sel));
       b.append(crear("span", "", NOMBRE[a.tipo] + (a.grupo ? " · " + a.grupo : "")), crear("b", "", `${cifra(x.v, x.u)} ${x.u}`), crear("small", "", `Hoja ${a.pag + 1} · ${a.escala.nombre}`));
       f.append(b);
@@ -1851,7 +2335,7 @@ export function crearHerramientas(v) {
   return {
     get activa() { return herr !== "mano"; },
     menu: abrirMenu,
-    abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, pintarAnotaciones, refrescar, terminar,
+    marcarTexto, ponerFotos, abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, pintarAnotaciones, refrescar, terminar,
     get herramienta() { return herr; },
     /** true si el doble clic ya ha servido para algo y no debe hacer zoom. */
     dobleClic(x, y) {
@@ -1864,9 +2348,9 @@ export function crearHerramientas(v) {
       if (["medir", "dibujar"].includes(T[herr].clase)) detectar(v.pagina());
       refrescar();
     },
-    estado: () => ({ lista, escalas, herr, curso, cursor, catalogo, sel }), // para las pruebas
+    estado: () => ({ lista, escalas, herr, curso, cursor, catalogo, sel, varias: [...varias], fotos }), // para las pruebas
     /** Herramientas con su tecla, en el orden de la barra (para la lista de atajos). */
-    atajos: () => ORDEN.filter(Boolean).map((h) => [T[h].n, T[h].k.toUpperCase()]),
+    atajos: () => ORDEN.filter(Boolean).map((h) => [T[h].n, teclaDe(h)]),
     enLote,
   };
 }
