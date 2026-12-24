@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=30";
-import { crearBuscador } from "./buscar.js?v=30";
-import { crearExtras } from "./extras.js?v=30";
+import { crearHerramientas } from "./herramientas.js?v=31";
+import { crearBuscador } from "./buscar.js?v=31";
+import { crearExtras } from "./extras.js?v=31";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=30";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=31";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -68,7 +68,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=30", { type: "module" });
+  const w = new Worker("worker.js?v=31", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -223,7 +223,7 @@ async function abrirArchivo(enDisco, clave = "", mango = null) {
   for (let i = 0; i < n; i++) cajas.set(r.caja ?? [0, 0, 612, 792, 0], i * 5);
   doc = { n, tam, cajas };
   archivoActual = archivo;
-  disco = { mango: mango?.createWritable ? mango : null, tam: enDisco.size, fecha: enDisco.lastModified };
+  disco = { mango: mango?.createWritable ? mango : null, tam: enDisco.size, fecha: enDisco.lastModified, reabrir: () => abrirArchivo(enDisco, clave, mango) };
   peticionAbrir = peticion;
   maquetar();
   for (const id of ["controles", "accesos", "riel", "opciones", "herramientas", "estado"]) $(id).hidden = false;
@@ -273,7 +273,7 @@ async function guardarEncima(cola) {
     const n = await mango.getFile();
     if (n.size !== base.size + (cola?.length ?? 0)) return "El archivo no se ha escrito entero.";
     if (s !== sesion) return "";
-    disco = { mango, tam: n.size, fecha: n.lastModified };
+    disco = { mango, tam: n.size, fecha: n.lastModified, reabrir: () => abrirArchivo(n, peticionAbrir?.clave ?? "", mango) };
     // El principio del archivo nuevo es el original, byte a byte.
     archivoActual = new File([n.slice(0, base.size)], base.name, { type: "application/pdf", lastModified: base.lastModified });
     peticionAbrir.archivo = archivoActual;
@@ -717,6 +717,8 @@ const api = {
   get encima() { return !!disco?.mango; },
   get conMarcas() { return !!disco && disco.tam !== archivoActual.size; },
   guardarCopia: () => herr.guardar(true),
+  exportarTrabajo: () => herr.exportarTrabajo(), importarTrabajo: () => herr.importarTrabajo(),
+  reabrir: () => disco?.reabrir(),
   menu: (...a) => herr.menu(...a),
   marcarTexto: (t) => herr.marcarTexto(t),
   caja: (p) => Array.from(doc.cajas.subarray(p * 5, p * 5 + 4)),
@@ -797,7 +799,10 @@ addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.class
 addEventListener("drop", (e) => {
   e.preventDefault();
   document.body.classList.remove("soltar");
-  const f = [...e.dataTransfer.files];
+  const F = [...e.dataTransfer.files], deTrabajo = (x) => /\.json$/i.test(x.name), f = F.filter((x) => !deTrabajo(x)), t = F.find(deTrabajo);
+  // El trabajo de otro equipo; si viene junto con su plano, se pone al abrirlo.
+  if (t && !f.length) return herr.leerTrabajo(t);
+  if (t) { cerrar(); volverAlInicio(); herr.leerTrabajo(t).then(() => abrirArchivo(f[0])); return; }
   // Con un plano abierto, las imágenes que se sueltan se ponen encima.
   if (doc && f.length && f.every((x) => /^image\//.test(x.type))) herr.ponerFotos(f);
   else if (f[0]) {

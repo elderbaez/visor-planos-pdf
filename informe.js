@@ -1,7 +1,7 @@
 // Informe de observaciones en PDF, para enviarlo: una ficha por observación con su
 // recorte del plano, comentario, estado y fotos. El PDF se escribe aquí mismo, sin
 // bibliotecas: texto en Helvetica y fotos JPEG tal cual.
-import { ancho, cota } from "./geometria.js?v=30";
+import { ancho, cota } from "./geometria.js?v=31";
 
 const W = 595, H = 842, M = 42, UTIL = W - 2 * M, PIE = 48;
 const NEGRO = "0.11 0.13 0.15", GRIS = "0.36 0.40 0.44", ACENTO = "0.05 0.37 0.44", RAYA = "0.80 0.83 0.85";

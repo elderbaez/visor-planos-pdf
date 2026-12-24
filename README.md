@@ -41,6 +41,10 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   (pendiente o resuelto), que se exporta a Excel y va también en las anotaciones del PDF. A cada una se le pueden añadir fotos.
 - **Informe en PDF** de las observaciones: una ficha por cada una con el recorte del plano, el comentario, el estado y
   sus fotos, listo para enviar. Todas, solo las pendientes o solo las resueltas.
+- **Seguir en otro equipo**: «Llevar a otro equipo» (en Observaciones o en «⋯») crea un archivo `-trabajo.json` con las
+  anotaciones, las escalas y las fotos; en el teléfono se manda con el menú de compartir. En el otro equipo se abre el
+  mismo plano y se elige «Importar trabajo de otro equipo» (o se suelta el archivo encima) y todo se sigue editando. Si
+  allí ya había algo distinto, pregunta si cambiarlo o juntarlo. El PDF no va dentro del archivo.
 - **Ángulos** (`Mayús+A`), **sellos** con fecha (`Mayús+S`), **fotos** (`Mayús+F`, pegadas o arrastradas; se quedan en el
   equipo y dentro del PDF guardado) y **subrayar o tachar** el texto del PDF (`Mayús+U`, `Mayús+T`).
 - **Nubes de revisión** (`J` rectangular, `Y` por puntos): con el tamaño de los arcos en milímetros de papel y, si se

@@ -1,6 +1,6 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=30";
-import { crearInforme, encuadre } from "./informe.js?v=30";
+import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=31";
+import { crearInforme, encuadre } from "./informe.js?v=31";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -98,6 +98,8 @@ const ICONOS = {
   menu: '<path d="M8.5 10.5l3.5 3.5 3.5-3.5"/>',
   // Cabecera, menús y paneles
   abrir: '<path d="M3.5 7v11a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9.5A1.5 1.5 0 0 0 19 8h-7l-2-2.5H5A1.5 1.5 0 0 0 3.5 7z"/>',
+  sacar: '<path d="M8 9.500H6v10h12v-10h-2M12 14.500V3.500M8.500 7L12 3.500 15.500 7"/>',
+  meter: '<path d="M8 9.500H6v10h12v-10h-2M12 3.500v11M8.500 11l3.500 3.500 3.500-3.500"/>',
   guardar: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 16.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-2.5"/>',
   lateral: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/>',
   anterior: '<path d="M14.5 6l-6 6 6 6"/>',
@@ -211,6 +213,7 @@ export function crearHerramientas(v) {
     id = lista.reduce((m, a) => Math.max(m, a.id), 0) + 1;
     elegir("mano");
     if (lista.length) v.avisar(`Recuperadas ${lista.length} anotaciones de la última vez.`, 4000);
+    if (enEspera) { const t = enEspera; enEspera = null; recibir(t); } // el trabajo que se importó antes de abrir el plano
   }
 
   // PDF guardados encima: con su tamaño y la huella de lo añadido se reconocen al volver a
@@ -229,7 +232,7 @@ export function crearHerramientas(v) {
     return archivo;
   }
 
-  let relojGuardar = 0, avisoCuota = false;
+  let enEspera = null, relojGuardar = 0, avisoCuota = false;
   function cambiado() {
     clearTimeout(relojGuardar);
     const k = clave, d = { lista, escalas };
@@ -2046,17 +2049,18 @@ export function crearHerramientas(v) {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
 
+  const tiposBuenos = (L) => (Array.isArray(L) ? L : []).filter((m) => typeof m?.nombre === "string" && m.nombre.trim() && familia(m.herr) && /^#[0-9a-f]{6}$/i.test(m.color))
+    .map((m, i) => ({ id: Date.now().toString(36) + i, nombre: m.nombre.trim().slice(0, 80), herr: m.herr, color: m.color.toLowerCase(), grosor: cota(+m.grosor || 1, 0.25, 8) }));
+  const misma = (a, b) => a.nombre === b.nombre && familia(a.herr) === familia(b.herr);
+
   function importarTipos() {
     const e = document.createElement("input");
     e.type = "file";
     e.accept = ".json,application/json";
     e.onchange = async () => {
       try {
-        const L = JSON.parse(await e.files[0].text()).medidasTipo;
-        const bien = (L ?? []).filter((m) => typeof m?.nombre === "string" && m.nombre.trim() && familia(m.herr) && /^#[0-9a-f]{6}$/i.test(m.color))
-          .map((m, i) => ({ id: Date.now().toString(36) + i, nombre: m.nombre.trim().slice(0, 80), herr: m.herr, color: m.color.toLowerCase(), grosor: cota(+m.grosor || 1, 0.25, 8) }));
+        const bien = tiposBuenos(JSON.parse(await e.files[0].text()).medidasTipo);
         if (!bien.length) return v.avisar("Ese archivo no tiene medidas tipo.", 5000);
-        const misma = (a, b) => a.nombre === b.nombre && familia(a.herr) === familia(b.herr);
         catalogo = [...catalogo.filter((c) => !bien.some((b) => misma(b, c))), ...bien];
         guardarCatalogo();
         v.avisar(`${bien.length} medidas tipo importadas.`, 4000);
@@ -2067,6 +2071,163 @@ export function crearHerramientas(v) {
     };
     e.click();
   }
+  // ---------- Seguir en otro equipo ----------
+  // Un archivo con todo lo hecho sobre un plano (anotaciones, escalas, observaciones y sus
+  // fotos) para seguir editándolo en otro equipo. El PDF no va dentro.
+
+  const FORMATO = "visor-planos/trabajo", son = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  const fotosDe = (L) => [...new Set(L.flatMap((a) => [...(a.foto ? [a.foto] : []), ...(a.fotos ?? [])]))];
+  /** Con qué se reconoce el plano aunque cambie de nombre: su principio y su final. */
+  const muestra = async (b) => huella(await new Blob([b.slice(0, 65536), b.slice(Math.max(0, b.size - 65536))]).arrayBuffer());
+
+  /** Da a cada anotación un nombre propio que conserva al editarla: así, al volver de otro equipo,
+   *  se sabe cuál es cuál. Una copia lleva el de la original hasta aquí, que estrena el suyo. */
+  function nombrar(L) {
+    const vistos = new Set();
+    for (const a of L) {
+      if (!a.uid || vistos.has(a.uid)) a.uid = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      vistos.add(a.uid);
+    }
+    return L;
+  }
+
+  async function exportarTrabajo() {
+    if (!v.doc) return;
+    if (edicion) confirmarNota();
+    if (curso) terminar();
+    if (!lista.length) return v.avisar("Todavía no hay anotaciones que llevar a otro equipo.", 4000);
+    const doc = v.doc, L = nombrar(lista), ids = fotosDe(L);
+    cambiado();
+    v.avisar("Preparando el archivo…");
+    const F = (await Promise.all(ids.map((i) => pedirFoto(i)))).filter(Boolean).map(({ id, b64, w, h }) => ({ id, b64, w, h }));
+    const t = {
+      formato: FORMATO, version: 1, fecha: new Date().toISOString(),
+      plano: { nombre: v.archivo.name, tam: v.archivo.size, muestra: await muestra(v.archivo), hojas: v.doc.n },
+      escalas, lista: L, medidasTipo: catalogo.filter((c) => L.some((a) => a.grupo === c.nombre && familia(a.tipo) === familia(c.herr))), fotos: F,
+    };
+    if (v.doc !== doc) return;
+    const blob = new Blob([JSON.stringify(t)], { type: "application/json" }), sufijo = "-trabajo.json", faltan = ids.length - F.length;
+    const hecho = `${son(L.length, "anotación", "anotaciones")} y ${son(F.length, "foto", "fotos")}.${faltan ? ` Faltan ${son(faltan, "foto", "fotos")} que no están en este equipo.` : ""}`;
+    // En el teléfono, el menú de compartir: así se manda por correo o AirDrop, o se guarda en Archivos.
+    if (matchMedia("(pointer: coarse)").matches && navigator.canShare) {
+      const f = new File([blob], v.archivo.name.replace(/(\.pdf)?$/i, "") + sufijo, { type: "application/json" });
+      if (navigator.canShare({ files: [f] })) {
+        try { await navigator.share({ files: [f] }); return v.avisar(`Archivo listo: ${hecho}`, 5000); } catch (e) {
+          if (e.name === "AbortError") return v.avisar();
+        }
+      }
+    }
+    descargar(blob, sufijo);
+    v.avisar(`Archivo descargado: ${hecho} En el otro equipo, abre el plano y elige «Importar trabajo de otro equipo».`, 9000);
+  }
+
+  function importarTrabajo() {
+    const e = document.createElement("input");
+    e.type = "file";
+    e.accept = ".json,application/json";
+    e.onchange = () => { if (e.files[0]) leerTrabajo(e.files[0]); };
+    e.click();
+  }
+
+  /** Una anotación que llega de fuera, comprobada (un archivo estropeado no debe romper el plano), o null. */
+  function sana(a) {
+    const num = Number.isFinite, punto = (q) => Array.isArray(q) && q.length === 2 && q.every(num), curvas = (c) => c === undefined || (c && typeof c === "object" && Object.entries(c).every(([i, q]) => /^\d+$/.test(i) && punto(q)));
+    const figura = (f) => Array.isArray(f?.pts) && f.pts.length > 0 && f.pts.every(punto) && curvas(f.curvas), nFoto = (i) => typeof i === "string" && /^[\w-]{1,40}$/.test(i), hex = /^#[0-9a-f]{6}$/i;
+    const texto = (x) => x == null || typeof x === "string", tinta = (x) => x == null || hex.test(x);
+    if (!a || !Object.hasOwn(T, a.tipo) || ["mano", "seltexto", "recuadro", "hueco", "calibrar"].includes(a.tipo) || !Number.isInteger(a.pag) || a.pag < 0 || !figura(a)) return null;
+    if (!hex.test(a.color) || !tinta(a.borde) || !tinta(a.fondo) || !(a.grosor >= 0 && a.grosor < 1000) || !(a.tam > 0 && a.tam < 5000) || (a.punta != null && !punto(a.punta)) || (a.giro != null && !num(a.giro))) return null;
+    if (![a.texto, a.grupo, a.coment, a.alta, a.fecha].every(texto) || (a.estado != null && !Object.hasOwn(ESTADOS, a.estado))) return null;
+    if ((a.huecos !== undefined && !(Array.isArray(a.huecos) && a.huecos.every(figura))) || (a.fotos !== undefined && !(Array.isArray(a.fotos) && a.fotos.every(nFoto))) || (a.tipo === "foto" && !nFoto(a.foto))) return null;
+    if ((a.escala != null && !escalaSana(a.escala)) || (a.uid != null && !nFoto(a.uid))) return null;
+    return a;
+  }
+  const escalaSana = (e) => e && e.porPt > 0 && Number.isFinite(e.porPt) && ["m", "cm", "mm"].includes(e.unidad) && typeof e.nombre === "string" && !/[\t\r\n]/.test(e.nombre);
+
+  async function leerTrabajo(f) {
+    let t;
+    try { t = JSON.parse(await f.text()); } catch { return v.avisar("No se pudo leer ese archivo.", 5000); }
+    if (t?.formato !== FORMATO) return v.avisar(t?.medidasTipo ? "Ese archivo es de medidas tipo: se importa desde el panel de mediciones." : "Ese archivo no es un trabajo de este visor.", 6000);
+    if (t.version > 1) return v.avisar("Ese archivo es de una versión más nueva del visor. Recarga la página y prueba otra vez.", 7000);
+    const L = (Array.isArray(t.lista) ? t.lista : []).filter(sana);
+    if (!L.length || !(t.plano?.tam > 0)) return v.avisar("Ese archivo no tiene anotaciones que se puedan leer.", 5000);
+    const r = {
+      plano: { nombre: String(t.plano.nombre), tam: t.plano.tam, muestra: t.plano.muestra }, lista: L, malas: t.lista.length - L.length,
+      escalas: Object.fromEntries(Object.entries(t.escalas ?? {}).filter(([k, e]) => /^(\d+|todas)$/.test(k) && escalaSana(e))),
+      tipos: tiposBuenos(t.medidasTipo),
+      fotos: (Array.isArray(t.fotos) ? t.fotos : []).filter((x) => /^[\w-]{1,40}$/.test(x?.id) && typeof x.b64 === "string" && /^[A-Za-z0-9+/]+=*$/.test(x.b64) && x.w > 0 && x.h > 0),
+    };
+    if (v.doc) return recibir(r);
+    enEspera = r;
+    v.avisar(`Trabajo leído. Ahora abre el plano «${r.plano.nombre}».`, 15000);
+  }
+
+  /** Pregunta qué hacer; devuelve "sustituir", "sumar" o "" (nada). */
+  function preguntarTrabajo(textos, sumar, si) {
+    const d = $("dlgTrabajo");
+    $("textoTrabajo").replaceChildren(...textos.map((x) => crear("p", "", x)));
+    $("sumarTrabajo").hidden = !sumar;
+    $("siTrabajo").textContent = si;
+    d.returnValue = "";
+    d.showModal();
+    return new Promise((ok) => d.addEventListener("close", () => ok(d.returnValue), { once: true }));
+  }
+
+  /** Pone en el plano abierto el trabajo `t` traído de otro equipo. */
+  async function recibir(t) {
+    const doc = v.doc, archivo = v.archivo, { plano } = t;
+    // (lo que no se pueda dibujar tampoco entra: dejaría el plano sin pintar)
+    const cabe = (a) => { try { contornos(a); return a.pag < doc.n; } catch { return false; } };
+    const L = t.lista.filter((a) => a.pag < doc.n && cabe(a)), fuera = t.lista.length - L.length + t.malas;
+    // El plano abierto puede ser el mismo, el mismo con anotaciones ya guardadas dentro, u otro.
+    const mismo = archivo.size >= plano.tam && (await muestra(archivo.slice(0, plano.tam))) === plano.muestra, conDentro = mismo && archivo.size > plano.tam;
+    if (v.doc !== doc) return;
+    if (!L.length) return v.avisar("Las anotaciones de ese archivo son de hojas que este plano no tiene.", 6000);
+    if (edicion) confirmarNota();
+    if (curso) terminar();
+    const k = conDentro ? `doc:${plano.nombre}:${plano.tam}` : clave, g = conDentro ? leer(k, null) : null;
+    const seña = ({ id: _, uid: _u, ...a }) => JSON.stringify(a), vienen = new Set(L.map(seña)), conocidas = new Set(L.map((a) => a.uid).filter(Boolean));
+    // Lo de aquí que no viene igual: unas son otra versión de una del archivo; las demás solo están aquí.
+    const distintas = nombrar([...lista, ...(g?.lista ?? [])]).filter((a) => !vienen.has(seña(a))), propias = distintas.filter((a) => !conocidas.has(a.uid)), n = distintas.length - propias.length;
+    const textos = [
+      ...(mismo ? [] : [`Este trabajo se hizo sobre «${plano.nombre}», que no es el mismo archivo que tienes abierto («${archivo.name}»). Si es otra revisión del plano, las marcas pueden quedar fuera de sitio.`]),
+      ...(n ? [`${son(n, "anotación ha cambiado", "anotaciones han cambiado")} y ${n === 1 ? "quedará" : "quedarán"} como en el archivo.`] : []),
+      ...(propias.length ? [`En este plano hay ${son(propias.length, "anotación que no está", "anotaciones que no están")} en el archivo. ¿Lo juntas todo o te quedas solo con lo del archivo?`] : []),
+    ];
+    const que = textos.length ? await preguntarTrabajo(textos, propias.length > 0, propias.length ? "Solo lo del archivo" : "Importar") : "sustituir";
+    if (!que || v.doc !== doc) return;
+    v.avisar("Importando…");
+    let sinSitio = false;
+    for (const x of t.fotos) {
+      if (await pedirFoto(x.id)) continue;
+      const d = { id: x.id, b64: x.b64, w: x.w, h: x.h, alta: Date.now() };
+      try { fotos.set(d.id, await aImagen(d)); } catch { fotos.set(d.id, null); continue; } // imagen estropeada
+      await enBase("readwrite", (q) => q.put(d)).catch(() => { sinSitio = true; });
+    }
+    const faltan = (await Promise.all(fotosDe(L).map((i) => pedirFoto(i)))).filter((f) => !f).length;
+    if (v.doc !== doc) return;
+    const nuevos = t.tipos.filter((m) => !catalogo.some((c) => misma(c, m)));
+    if (nuevos.length) { catalogo = [...catalogo, ...nuevos]; guardarCatalogo(); }
+    const antes = { ...(g?.escalas ?? {}), ...escalas }, E = { ...antes, ...t.escalas };
+    // Al juntar, una escala puesta a mano aquí se respeta.
+    if (que === "sumar") for (const i in antes) if (antes[i].origen !== "detectada") E[i] = antes[i];
+    const junta = [...L, ...(que === "sumar" ? propias : [])].map((a, i) => ({ ...a, id: i + 1 }));
+    const dicho = `${son(L.length, "anotación importada", "anotaciones importadas")}${t.fotos.length ? ` con ${son(t.fotos.length, "foto", "fotos")}` : ""}.`
+      + (fuera ? ` ${son(fuera, "no se ha podido", "no se han podido")} poner en este plano.` : "") + (faltan ? ` Faltan ${son(faltan, "foto", "fotos")}.` : "") + (sinSitio ? ` ${SIN_SITIO}` : "");
+    const dura = fuera || faltan || sinSitio ? 9000 : 5000;
+    if (conDentro) {
+      // El PDF abierto ya lleva marcas dentro: se separan del original, para no verlas dos veces.
+      const este = { tam: archivo.size, de: plano.tam, clave: k, huella: await huella(await archivo.slice(plano.tam).arrayBuffer()) };
+      if (!anotar(k, { lista: junta, escalas: E }) || !anotar("guardados", [...leer("guardados", []).filter((x) => x.huella !== este.huella), este].slice(-300))) return v.avisar("El navegador no tiene sitio para guardar el trabajo.", 7000);
+      await v.reabrir();
+      return v.avisar(dicho, dura);
+    }
+    escalas = E;
+    solo(null);
+    poner(junta);
+    id = junta.length + 1;
+    v.avisar(dicho, dura);
+  }
+
   const cifra = (x, u) => (u === "ud" ? String(x) : numero(x, u));
 
   // Un texto que empiece por = + - @ Excel lo tomaría por una fórmula.
@@ -2402,6 +2563,8 @@ export function crearHerramientas(v) {
   $("comentar").onclick = comentar;
   $("excelObs").onclick = excelObs;
   $("informe").onclick = pedirInforme;
+  $("llevar").onclick = exportarTrabajo;
+  $("noTrabajo").onclick = () => $("dlgTrabajo").close("");
   $("cerrarInforme").onclick = () => $("dlgInforme").close();
   $("formInforme").onsubmit = (e) => {
     e.preventDefault();
@@ -2652,7 +2815,7 @@ export function crearHerramientas(v) {
   return {
     get activa() { return herr !== "mano"; },
     menu: abrirMenu,
-    marcarTexto, ponerFotos, original, guardar, abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, pintarAnotaciones, refrescar, terminar,
+    marcarTexto, ponerFotos, original, guardar, exportarTrabajo, importarTrabajo, leerTrabajo, abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, pintarAnotaciones, refrescar, terminar,
     get herramienta() { return herr; },
     /** true si el doble clic ya ha servido para algo y no debe hacer zoom. */
     dobleClic(x, y) {

@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=30">
-<script src="arranque.js?v=30"></script>
+<link rel="stylesheet" href="estilos.css?v=31">
+<script src="arranque.js?v=31"></script>
 </head>
 <body>
 <header id="barra">
@@ -139,6 +139,7 @@
       <p id="cuentaObs"></p>
       <ul id="listaObs"></ul>
       <div class="fila"><button id="informe" class="principal">Informe (PDF)</button><button id="excelObs">Excel (CSV)</button></div>
+      <button id="llevar" data-icono="sacar" title="Un archivo con las anotaciones, las escalas y las fotos, para seguir editando en otro equipo"><span>Llevar a otro equipo</span></button>
     </div>
   </aside>
 </div>
@@ -230,6 +231,13 @@
     <div class="acciones"><button type="button" id="cerrarInforme">Cancelar</button><button class="principal">Crear PDF</button></div>
   </form>
 </dialog>
+<dialog id="dlgTrabajo" aria-labelledby="tituloTrabajo">
+  <form method="dialog">
+    <h2 id="tituloTrabajo">Importar trabajo</h2>
+    <div id="textoTrabajo"></div>
+    <div class="acciones"><button type="button" id="noTrabajo">Cancelar</button><button id="siTrabajo" value="sustituir">Solo lo del archivo</button><button id="sumarTrabajo" value="sumar" class="principal">Juntarlo todo</button></div>
+  </form>
+</dialog>
 <dialog id="dlgFoto" aria-label="Foto de la observación">
   <form method="dialog">
     <img id="fotoGrande" alt="Foto de la observación">
@@ -247,6 +255,6 @@
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <input id="archivoFoto" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=30"></script>
+<script type="module" src="app.js?v=31"></script>
 </body>
 </html>
