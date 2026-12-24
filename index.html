@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=29">
-<script src="arranque.js?v=29"></script>
+<link rel="stylesheet" href="estilos.css?v=30">
+<script src="arranque.js?v=30"></script>
 </head>
 <body>
 <header id="barra">
@@ -68,6 +68,7 @@
     <label title="La fecha del día en que se pone"><input id="fechaSello" type="checkbox"> <span>Fecha</span></label>
   </span>
   <label id="campoMedida" hidden>Medida <input id="medida" autocomplete="off" placeholder="3,5" title="3,5 · 3,5&lt;45 · 4x3"> <span id="unidadMedida"></span></label>
+  <button id="ladoCurvo" data-icono="curva" aria-pressed="false" title="El lado siguiente, curvo: marca un punto de la curva y su final (Q)" hidden><span>Lado curvo</span></button>
   <button id="terminar" class="principal" hidden>Terminar</button>
   <label id="campoGrupo" hidden><span id="rotuloGrupo">Grupo</span> <input id="grupo" list="grupos" autocomplete="off"></label>
   <button id="guardarTipo" class="ico" hidden title="Guardar como medida tipo, para reutilizarla" aria-label="Guardar como medida tipo"></button>
@@ -137,7 +138,7 @@
       <div id="filtroObs" class="segmentos texto" role="group" aria-label="Qué observaciones se ven"><button data-ver="todas">Todas</button><button data-ver="pendiente">Pendientes</button><button data-ver="resuelto">Resueltas</button></div>
       <p id="cuentaObs"></p>
       <ul id="listaObs"></ul>
-      <div class="fila"><button id="excelObs">Excel (CSV)</button></div>
+      <div class="fila"><button id="informe" class="principal">Informe (PDF)</button><button id="excelObs">Excel (CSV)</button></div>
     </div>
   </aside>
 </div>
@@ -217,6 +218,24 @@
     <div class="acciones"><button type="button" id="borrarTipo" class="izquierda">Quitar</button><button type="button" id="cerrarTipo">Cancelar</button><button class="principal">Guardar</button></div>
   </form>
 </dialog>
+<dialog id="dlgInforme">
+  <form id="formInforme">
+    <h2>Informe de observaciones</h2>
+    <label for="tituloInforme">Título</label>
+    <input id="tituloInforme" autocomplete="off" maxlength="120">
+    <label for="autorInforme">Preparado por (opcional)</label>
+    <input id="autorInforme" autocomplete="off" maxlength="80">
+    <label for="incluyeInforme">Incluir</label>
+    <select id="incluyeInforme"><option value="todas">Todas las observaciones</option><option value="pendiente">Solo las pendientes</option><option value="resuelto">Solo las resueltas</option></select>
+    <div class="acciones"><button type="button" id="cerrarInforme">Cancelar</button><button class="principal">Crear PDF</button></div>
+  </form>
+</dialog>
+<dialog id="dlgFoto" aria-label="Foto de la observación">
+  <form method="dialog">
+    <img id="fotoGrande" alt="Foto de la observación">
+    <div class="acciones"><button type="button" id="quitarFoto" class="izquierda">Quitar la foto</button><button class="principal">Cerrar</button></div>
+  </form>
+</dialog>
 <dialog id="dlgAtajos" aria-labelledby="tituloAtajos">
   <form method="dialog">
     <h2 id="tituloAtajos">Atajos de teclado</h2>
@@ -228,6 +247,6 @@
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <input id="archivoFoto" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=29"></script>
+<script type="module" src="app.js?v=30"></script>
 </body>
 </html>

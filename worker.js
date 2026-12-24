@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js?v=29";
+import { Motor } from "./motor.js?v=30";
 
 const TROZO = 16 << 20;
 let motor = null;
@@ -110,6 +110,8 @@ async function atender(m) {
     case "enlaces": return { enlaces: motor.enlaces(m.pagina) };
     case "capas": return { capas: motor.capas() };
     case "ajustes": ajustes(motor, m); if (otro && m.giro != null) otro.girar(m.giro); return {};
+    // El PDF se ha guardado encima: el archivo de antes ya no se puede volver a leer.
+    case "archivo": if (ultimo) ultimo.archivo = m.archivo; return {};
     case "comparar": {
       const estado = await abrirOtro(m);
       return { estado, paginas: otro?.paginas() ?? 0 };

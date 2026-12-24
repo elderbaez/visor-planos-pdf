@@ -1,7 +1,7 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=29";
-import { crearBuscador } from "./buscar.js?v=29";
-import { crearExtras } from "./extras.js?v=29";
+import { crearHerramientas } from "./herramientas.js?v=30";
+import { crearBuscador } from "./buscar.js?v=30";
+import { crearExtras } from "./extras.js?v=30";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +23,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=29";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=30";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -45,6 +45,7 @@ let desdeZoom = null;        // cuándo se pidió la última vista nítida
 let relojZoom = 0, pendiente = false, sesion = 0, modo = "ancho";
 let siguienteId = 1;
 let archivoActual = null, peticionAbrir = null, geometra = null; // worker de las herramientas
+let disco = null; // { mango, tam, fecha } del archivo abierto, para poder guardar encima
 // Giro de la vista, capas o comparación: al cambiar, todos los mosaicos sobran.
 let vista = 0, comparando = false, tela = null;
 let finas = false, hojaVista = -1;
@@ -67,7 +68,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=29", { type: "module" });
+  const w = new Worker("worker.js?v=30", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -119,7 +120,7 @@ function cerrar() {
   if ($("dlgClave").open) $("dlgClave").close("no");
   for (const e of equipo) e.w.terminate();
   geometra?.w.terminate();
-  geometra = peticionAbrir = archivoActual = null;
+  geometra = peticionAbrir = archivoActual = disco = null;
   hojaVista = -1;
   equipo = [];
   olvidarMosaicos();
@@ -180,9 +181,13 @@ async function pintarHojaEntera(p, s, paso) {
   return c;
 }
 
-async function abrirArchivo(archivo, clave = "") {
+/** `mango`: el archivo en el disco (FileSystemFileHandle), si el navegador lo da: permite guardar encima. */
+async function abrirArchivo(enDisco, clave = "", mango = null) {
   cerrar();
   const s = sesion;
+  // Un PDF que se guardó encima se abre sin las anotaciones añadidas: se siguen editando.
+  const archivo = await herr.original(enDisco);
+  if (s !== sesion) return;
   for (const k in medidas) delete medidas[k];
   medidas.inicio = performance.now();
   $("inicio").hidden = true;
@@ -201,7 +206,7 @@ async function abrirArchivo(archivo, clave = "") {
   if (r.estado === 1) {
     avisar();
     const c = await pedirClave(clave !== "");
-    if (s === sesion && c !== null) return abrirArchivo(archivo, c);
+    if (s === sesion && c !== null) return abrirArchivo(enDisco, c, mango);
     if (s === sesion) volverAlInicio();
     return;
   }
@@ -218,6 +223,7 @@ async function abrirArchivo(archivo, clave = "") {
   for (let i = 0; i < n; i++) cajas.set(r.caja ?? [0, 0, 612, 792, 0], i * 5);
   doc = { n, tam, cajas };
   archivoActual = archivo;
+  disco = { mango: mango?.createWritable ? mango : null, tam: enDisco.size, fecha: enDisco.lastModified };
   peticionAbrir = peticion;
   maquetar();
   for (const id of ["controles", "accesos", "riel", "opciones", "herramientas", "estado"]) $(id).hidden = false;
@@ -238,6 +244,62 @@ async function abrirArchivo(archivo, clave = "") {
     });
   }
   leerTamanos(s);
+}
+
+/** Permiso para guardar encima (el navegador lo pregunta la primera vez). Hay que
+ *  pedirlo nada más pulsar: después el navegador ya no deja preguntar. */
+async function permisoGuardar() {
+  const m = disco?.mango;
+  if (!m) return false;
+  try {
+    const q = { mode: "readwrite" };
+    return (await m.queryPermission?.(q) ?? "granted") === "granted" || (await m.requestPermission(q)) === "granted";
+  } catch { return false; }
+}
+
+/** Escribe el original más `cola` en el mismo archivo. Devuelve "" si ha ido bien;
+ *  si no, por qué no ("cambiado": otro programa lo ha tocado desde que se abrió). */
+async function guardarEncima(cola) {
+  const { mango } = disco, s = sesion, base = archivoActual;
+  let w = null;
+  try {
+    const f = await mango.getFile();
+    if (f.size !== disco.tam || f.lastModified !== disco.fecha) return "cambiado";
+    // Se escribe aparte y solo al cerrar sustituye al de antes: si algo falla, el PDF queda como estaba.
+    w = await mango.createWritable();
+    await w.write(new Blob(cola ? [base, cola] : [base]));
+    await w.close();
+    w = null;
+    const n = await mango.getFile();
+    if (n.size !== base.size + (cola?.length ?? 0)) return "El archivo no se ha escrito entero.";
+    if (s !== sesion) return "";
+    disco = { mango, tam: n.size, fecha: n.lastModified };
+    // El principio del archivo nuevo es el original, byte a byte.
+    archivoActual = new File([n.slice(0, base.size)], base.name, { type: "application/pdf", lastModified: base.lastModified });
+    peticionAbrir.archivo = archivoActual;
+    for (const e of [...equipo, ...(geometra ? [geometra] : [])]) e.pedir({ tipo: "archivo", archivo: archivoActual });
+    return "";
+  } catch (e) {
+    try { await w?.abort(); } catch { /* ya estaba cerrado */ }
+    return e?.message || String(e);
+  }
+}
+
+/** Trozo de la hoja `p` ([u0, v0, u1, v1], en puntos y como se ve) con sus anotaciones, de `ancho` píxeles. */
+async function recorte(p, [u0, v0, u1, v1], ancho) {
+  const s = ancho / (u1 - u0), w = Math.round(ancho), h = Math.max(1, Math.round((v1 - v0) * s)), c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, w, h);
+  const e = equipo.find((x) => x.listo), r = await e.pedir({ tipo: "pintar", pagina: p, zoom: s, x: Math.round(u0 * s), y: Math.round(v0 * s), w, h, finas });
+  if (r.bitmap) { g.drawImage(r.bitmap, 0, 0); r.bitmap.close(); }
+  const antes = { cam, dpr, tela };
+  cam = { x: u0 - doc.tam[p * 2] / 2 + w / 2 / s, y: doc.y[p] + v0 + h / 2 / s, z: s };
+  dpr = 1;
+  tela = c;
+  try { herr.pintarAnotaciones(g, p); } finally { ({ cam, dpr, tela } = antes); }
+  return c;
 }
 
 async function leerTamanos(s, siempre = false) {
@@ -650,7 +712,11 @@ const api = {
   get nombre() { return archivoActual?.name ?? ""; },
   get peticion() { return peticionAbrir; },
   get herramienta() { return herr.herramienta; },
-  irA, mover, ajustarMotores, pintarHojaEntera,
+  irA, mover, ajustarMotores, pintarHojaEntera, recorte, permisoGuardar, guardarEncima,
+  /** ¿Se puede guardar en el mismo archivo? ¿Lleva ya anotaciones nuestras? */
+  get encima() { return !!disco?.mango; },
+  get conMarcas() { return !!disco && disco.tam !== archivoActual.size; },
+  guardarCopia: () => herr.guardar(true),
   menu: (...a) => herr.menu(...a),
   marcarTexto: (t) => herr.marcarTexto(t),
   caja: (p) => Array.from(doc.cajas.subarray(p * 5, p * 5 + 4)),
@@ -690,7 +756,18 @@ new ResizeObserver(medir).observe($("vista"));
 
 // ---------- Entrada ----------
 
-const elegir = () => $("archivo").click();
+// En Edge y Chrome, con su propio selector: así se puede guardar en el mismo archivo.
+async function elegir() {
+  if (!window.showOpenFilePicker) return $("archivo").click();
+  let m;
+  try {
+    [m] = await showOpenFilePicker({ id: "planos", types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] });
+  } catch (e) {
+    if (e.name !== "AbortError") $("archivo").click(); // no lo permite la empresa: como siempre
+    return;
+  }
+  abrirArchivo(await m.getFile(), "", m);
+}
 
 // ---------- Aplicación instalada ----------
 // Funciona sin conexión y, instalada desde Edge o Chrome, Windows la ofrece en
@@ -699,7 +776,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 if ("launchQueue" in window) {
   launchQueue.setConsumer(async ({ files }) => {
     if (!files?.length) return;
-    abrirArchivo(await files[0].getFile());
+    abrirArchivo(await files[0].getFile(), "", files[0]);
   });
 }
 let instalacion = null;
@@ -723,7 +800,11 @@ addEventListener("drop", (e) => {
   const f = [...e.dataTransfer.files];
   // Con un plano abierto, las imágenes que se sueltan se ponen encima.
   if (doc && f.length && f.every((x) => /^image\//.test(x.type))) herr.ponerFotos(f);
-  else if (f[0]) abrirArchivo(f[0]);
+  else if (f[0]) {
+    // (hay que pedirlo dentro del suceso: después, lo soltado ya no está)
+    const m = [...e.dataTransfer.items].find((x) => x.kind === "file")?.getAsFileSystemHandle?.();
+    Promise.resolve(m).catch(() => null).then((m) => abrirArchivo(f[0], "", m?.kind === "file" ? m : null));
+  }
 });
 
 // La rueda desplaza (Ctrl+rueda amplía), o amplía como en CAD si se elige así
@@ -938,10 +1019,10 @@ function atajo(e) {
 /** Lista de atajos, en un diálogo (tecla ? o F1, o el menú «⋯»). */
 function verAtajos() {
   const grupos = [
-    ["Archivo", [["Abrir un PDF", "Ctrl+O"], ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
+    ["Archivo", [["Abrir un PDF", "Ctrl+O"], ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Guardar una copia", "Ctrl+Mayús+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
     ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
     ["Herramientas", herr.atajos()],
-    ["Al dibujar", [["Terminar", "Intro"], ["Cancelar o soltar", "Esc"], ["Quitar el último punto", "Retroceso / U"], ["Cerrar la figura", "C"], ["Medida escrita", "3,5 · 3,5<45 · 4x3"], ["Solo horizontal o vertical (mantener)", "Mayús"], ["Sin imán (mantener)", "Alt"], ["Medidas de cada tramo", "Mayús+C"], ["Cota desplazada", "Mayús+D"], ["Deshacer / rehacer", "Ctrl+Z / Ctrl+Y"], ["Borrar lo seleccionado", "Supr"], ["Editar el texto seleccionado", "Intro"]]],
+    ["Al dibujar", [["Terminar", "Intro"], ["Cancelar o soltar", "Esc"], ["Quitar el último punto", "Retroceso / U"], ["Cerrar la figura", "C"], ["Lado curvo (áreas, recorridos y polilíneas)", "Q"], ["Medida escrita", "3,5 · 3,5<45 · 4x3"], ["Solo horizontal o vertical (mantener)", "Mayús"], ["Sin imán (mantener)", "Alt"], ["Medidas de cada tramo", "Mayús+C"], ["Cota desplazada", "Mayús+D"], ["Deshacer / rehacer", "Ctrl+Z / Ctrl+Y"], ["Borrar lo seleccionado", "Supr"], ["Editar el texto seleccionado", "Intro"]]],
     ["Seleccionar y copiar", [["Añadir o quitar de la selección", "Mayús+Clic"], ["Seleccionar con un recuadro", "Mayús+Arrastrar"], ["Seleccionar toda la hoja", "Ctrl+A"], ["Copiar / cortar / pegar", "Ctrl+C / Ctrl+X / Ctrl+V"], ["Duplicar", "Ctrl+D"], ["Pegar una foto copiada", "Ctrl+V"], ["Observaciones, o comentar lo elegido", "Mayús+O"]]],
     ["Ayudas al dibujo", [["Referencia a objetos", "F3"], ["Orto", "F8"], ["Rastreo polar", "F10"], ["Rastreo de referencias", "F11"], ["Escala de la hoja", "Mayús+E"], ["Mostrar grosor de línea", "W"], ["Anotaciones finas", "Mayús+W"], ["Ampliador del cursor", "Mayús+Z"], ["La rueda amplía", "Mayús+R"], ["Esta lista", "?"]]],
   ];

@@ -118,7 +118,15 @@ select { background: var(--barra); }
 #listaObs .estadoObs { flex: none; min-height: 26px; padding: 0 10px; border-radius: 13px; border-color: transparent; font-size: 12px; color: var(--aviso); background: color-mix(in srgb, var(--aviso) 14%, transparent); }
 #listaObs [data-estado="resuelto"] .estadoObs { color: var(--acento); background: var(--activo); }
 #listaObs .quitar { flex: none; width: 28px; }
-#listaObs textarea { display: block; width: 100%; resize: vertical; }
+#listaObs textarea { display: block; width: 100%; resize: vertical; field-sizing: content; min-height: 3.4em; max-height: 12em; }
+#listaObs .fotosObs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#listaObs .fotito { width: 52px; height: 52px; padding: 0; overflow: hidden; display: grid; place-items: center; }
+#listaObs .fotosObs img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#listaObs .masFoto { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 9px 0 6px; font-size: 12px; color: var(--suave); }
+#listaObs .fotito + .masFoto { min-height: 52px; }
+#fotoGrande { display: block; max-width: min(900px, 84vw); max-height: 72vh; margin: auto; border-radius: 4px; }
+#ladoCurvo { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+#ladoCurvo[hidden] { display: none; }
 #listaObs [data-estado="resuelto"] textarea { color: var(--suave); }
 #catalogo li { display: flex; gap: 2px; margin-bottom: 2px; }
 #catalogo .usar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; border-color: transparent; }

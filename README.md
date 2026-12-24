@@ -16,6 +16,10 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Medir**: distancias, recorridos y áreas. La escala se lee del plano, se elige o se calibra con una medida conocida.
   Con «Cota desplazada» la distancia se marca como en CAD: dos extremos y luego dónde va la línea de cota, con sus
   líneas de referencia; el asa del centro la acerca o la aleja.
+- **Descontar huecos** (`Mayús+P`): dentro de un área medida, se arrastra un rectángulo o se marca un contorno y el área
+  pasa a ser la neta; el rótulo dice la bruta y lo descontado. Con el área elegida, cada hueco se mueve o se borra suelto.
+- **Lados curvos** en áreas, huecos, recorridos y polilíneas: al dibujar, «Lado curvo» (o `Q`) y se marca un punto de la
+  curva y su final. Longitud y área son las del arco exacto.
 - **Contar** elementos por grupos, con totales y exportación a Excel (CSV).
 - **Dibujar** líneas, rectángulos, círculos, flechas, texto y a mano alzada, marcando puntos o escribiendo medidas
   como en CAD: `3,5`, `3,5<45` (ángulo), `4x3` (en cada eje).
@@ -34,7 +38,9 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   toca; o Mayús+clic, o `Ctrl+A`) para moverlas, borrarlas o cambiarles el color a la vez.
 - **Copiar, cortar, pegar y duplicar** (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+D`), también en otra hoja o en otro plano.
 - **Observaciones**: las nubes y cualquier marca comentada (`Mayús+O`) salen en una lista con comentario y estado
-  (pendiente o resuelto), que se exporta a Excel y va también en las anotaciones del PDF.
+  (pendiente o resuelto), que se exporta a Excel y va también en las anotaciones del PDF. A cada una se le pueden añadir fotos.
+- **Informe en PDF** de las observaciones: una ficha por cada una con el recorte del plano, el comentario, el estado y
+  sus fotos, listo para enviar. Todas, solo las pendientes o solo las resueltas.
 - **Ángulos** (`Mayús+A`), **sellos** con fecha (`Mayús+S`), **fotos** (`Mayús+F`, pegadas o arrastradas; se quedan en el
   equipo y dentro del PDF guardado) y **subrayar o tachar** el texto del PDF (`Mayús+U`, `Mayús+T`).
 - **Nubes de revisión** (`J` rectangular, `Y` por puntos): con el tamaño de los arcos en milímetros de papel y, si se
@@ -64,7 +70,10 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   una letra por herramienta (V, D, C, A, N, L, P, R, O, T…), G para girar, M para las mediciones, W para el grosor,
   Mayús+H para hojas e índice, Ctrl+↑/↓ para cambiar de página, y F3, F8, F10 y F11 como en CAD.
 - **Tabla de totales** en la hoja, de esa hoja o de todo el documento; se actualiza sola y va en vector en el PDF.
-- **Guardar PDF** añade las anotaciones al final del archivo como anotaciones estándar; el original no se modifica.
+- **Guardar PDF** (`Ctrl+S`) añade las anotaciones al final del archivo como anotaciones estándar. En Edge y Chrome se
+  guarda en el mismo archivo que se abrió (el navegador pide permiso la primera vez) y, al volver a abrirlo en ese
+  equipo, se siguen editando; si otro programa lo ha cambiado entretanto, no lo pisa. `Ctrl+Mayús+S`, y siempre en
+  Safari, descarga una copia y deja el original como estaba.
   Mientras tanto se guardan solas en el navegador.
 
 **Instalable como aplicación** (PWA): en Edge o Chrome, el icono de instalar de la barra de direcciones (o «Instalar

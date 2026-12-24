@@ -345,6 +345,7 @@ export function crearExtras(v) {
     ["Girar la vista a la derecha (G)", false, () => girar(90), true, "girarDer"],
     ["Girar la vista a la izquierda (Mayús+G)", false, () => girar(-90), true, "girarIzq"],
     ["Imprimir la hoja (Ctrl+P)", false, imprimir, true, "imprimir"],
+    ...(v.encima ? [["Guardar una copia del PDF (Ctrl+Mayús+S)", false, () => v.guardarCopia(), true, "guardar"]] : []),
     ["Guardar la hoja como imagen (Mayús+I)", false, guardarHoja, true, "imagen"],
     ["Guardar lo que se ve como imagen", false, guardarVista, true, "vista"],
     v.comparando ? ["Dejar de comparar", false, dejarDeComparar, true, "comparar"] : ["Comparar con otra revisión…", false, () => $("archivoComparar").click(), true, "comparar"],

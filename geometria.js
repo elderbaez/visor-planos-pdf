@@ -19,12 +19,6 @@ export function numero(v, unidad) {
 const largo = (pt, e) => `${numero(pt * e.porPt, e.unidad)} ${e.unidad}`;
 const superficie = (pt2, e) => `${numero(pt2 * e.porPt ** 2, e.unidad)} ${e.unidad}²`;
 
-export function areaDe(p) {
-  let s = 0;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) s += p[j][0] * p[i][1] - p[i][0] * p[j][1];
-  return Math.abs(s) / 2;
-}
-
 export function centro(p) {
   let s = 0, x = 0, y = 0;
   const [ox, oy] = p[0];
@@ -118,6 +112,95 @@ function curva({ C, R, a0, barrido }, sigue) {
     const f0 = a0 + g * i, f1 = f0 + g, P = en(f0), Q = en(f1);
     r.push(["c", P[0] - k * Math.sin(f0), P[1] + k * Math.cos(f0), Q[0] + k * Math.sin(f1), Q[1] - k * Math.cos(f1), ...Q]);
   }
+  return r;
+}
+
+// ---------- Figuras con lados curvos y huecos ----------
+// `curvas[i]`: punto por el que pasa el lado que sale de pts[i] (un arco); sin él, recto.
+// `huecos`: lo que se descuenta de un área, cada uno { pts, curvas }.
+
+/** Los lados: [{ A, B, k }], con el arco `k` en los curvos. */
+export function ladosDe({ pts: p, curvas }, cierra) {
+  const r = [], n = p.length;
+  for (let i = 0; i < (cierra && n > 1 ? n : n - 1); i++) {
+    const A = p[i], B = p[(i + 1) % n], m = curvas?.[i];
+    r.push({ A, B, k: m ? arcoDe([A, m, B]) : null });
+  }
+  return r;
+}
+export const largoDe = (a, cierra) => ladosDe(a, cierra).reduce((s, { A, B, k }) => s + (k ? k.R * Math.abs(k.barrido) : dist(A, B)), 0);
+/** Área con signo (positiva en sentido contrario a las agujas del reloj), exacta también en los arcos. */
+function areaConSigno(a) {
+  const [ox, oy] = a.pts[0] ?? [0, 0];
+  let s = 0;
+  for (const { A, B, k } of ladosDe(a, true)) {
+    if (k) s += k.R * k.R * k.barrido + (k.C[0] - ox) * (B[1] - A[1]) - (k.C[1] - oy) * (B[0] - A[0]);
+    else s += (A[0] - ox) * (B[1] - oy) - (B[0] - ox) * (A[1] - oy);
+  }
+  return s / 2;
+}
+export const areaBruta = (a) => Math.abs(areaConSigno(a));
+export const areaHuecos = (a) => (a.huecos ?? []).reduce((s, h) => s + areaBruta(h), 0);
+/** El contorno como puntos, con las curvas en `n` trocitos (si cierra, sin repetir el primero). */
+export function contorno(a, cierra, n = 32) {
+  if (!a.curvas) return a.pts;
+  const L = ladosDe(a, cierra), r = L.flatMap(({ A, k }) => (k ? Array.from({ length: n }, (_, i) => { const f = k.a0 + (k.barrido * i) / n; return [k.C[0] + k.R * Math.cos(f), k.C[1] + k.R * Math.sin(f)]; }) : [A]));
+  return cierra ? r : [...r, a.pts[a.pts.length - 1]];
+}
+function trazoDe(a, cierra) {
+  const r = a.pts.length ? [["m", ...a.pts[0]]] : [];
+  for (const { B, k } of ladosDe(a, cierra)) if (k) r.push(...curva(k, true)); else r.push(["l", ...B]);
+  return cierra ? [...r, ["h"]] : r;
+}
+/** La misma figura recorrida al revés. */
+function alReves({ pts, curvas }) {
+  const n = pts.length, r = { pts: [...pts].reverse() };
+  if (curvas) { r.curvas = {}; for (const i in curvas) r.curvas[(2 * n - 2 - i) % n] = curvas[i]; }
+  return r;
+}
+/** Pasa todos los puntos de una anotación (también curvas y huecos) por `m`. */
+export const mapear = (a, m) => ({
+  ...a, pts: a.pts.map(m),
+  ...(a.curvas ? { curvas: Object.fromEntries(Object.entries(a.curvas).map(([i, q]) => [i, m(q)])) } : {}),
+  ...(a.huecos ? { huecos: a.huecos.map((h) => mapear(h, m)) } : {}),
+});
+/** Mueve el vértice `i`: los lados curvos que llegan a él conservan su forma. */
+export function moverVertice(a, i, q) {
+  const n = a.pts.length, pts = a.pts.map((o, j) => (j === i ? q : o));
+  if (!a.curvas) return { ...a, pts };
+  const curvas = { ...a.curvas };
+  for (const j of [i, (i - 1 + n) % n]) {
+    if (!curvas[j]) continue;
+    // Giro y escala que llevan la cuerda vieja a la nueva.
+    const A = a.pts[j], B = a.pts[(j + 1) % n], C = pts[j], D = pts[(j + 1) % n], dx = B[0] - A[0], dy = B[1] - A[1], l = dx * dx + dy * dy;
+    if (l < 1e-9) continue;
+    const ex = D[0] - C[0], ey = D[1] - C[1], r = (ex * dx + ey * dy) / l, s = (ey * dx - ex * dy) / l, x = curvas[j][0] - A[0], y = curvas[j][1] - A[1];
+    curvas[j] = [C[0] + r * x - s * y, C[1] + s * x + r * y];
+  }
+  return { ...a, pts, curvas };
+}
+/** Dónde va el rótulo de un área: su centro o, si ahí hay un hueco, el sitio más despejado. */
+const sitios = new WeakMap();
+export function sitioRotulo(a) {
+  if (sitios.has(a)) return sitios.get(a);
+  const q = contorno(a, true), c = centro(q);
+  let r = c;
+  if (a.huecos?.length) {
+    const H = a.huecos.map((h) => contorno(h, true)), xs = q.map((o) => o[0]), ys = q.map((o) => o[1]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), an = Math.max(...xs) - x0, al = Math.max(...ys) - y0;
+    const libre = (o) => {
+      if (!dentro(q, o) || H.some((h) => dentro(h, o))) return -1;
+      let d = Infinity;
+      for (const k of [q, ...H]) for (let i = 0, j = k.length - 1; i < k.length; j = i++) d = Math.min(d, aSegmento(o, k[j], k[i]));
+      return d;
+    };
+    let mejor = libre(c);
+    if (mejor < a.tam * 2.5) for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) {
+      const o = [x0 + (an * i) / 16, y0 + (al * j) / 16], d = libre(o);
+      if (d > mejor * 1.05) { mejor = d; r = o; }
+    }
+  }
+  sitios.set(a, r);
   return r;
 }
 
@@ -381,12 +464,12 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       ocupado.push(fondoDe(x + u[0] * k, y + u[1] * k, giro, s, tam));
     });
   };
-  const lados = (q, cierra) => {
-    for (let i = 1; i < q.length + (cierra ? 1 : 0); i++) {
-      const B = q[i % q.length];
-      rotulo(q[i - 1], B, largo(dist(q[i - 1], B), e));
-    }
+  /** Rótulo de un arco, en la tangente de su punto medio. */
+  const rotuloArco = (k) => {
+    const f = k.a0 + k.barrido / 2, m = [k.C[0] + k.R * Math.cos(f), k.C[1] + k.R * Math.sin(f)], t = [-Math.sin(f) * k.R * 0.5, Math.cos(f) * k.R * 0.5];
+    rotulo([m[0] - t[0], m[1] - t[1]], [m[0] + t[0], m[1] + t[1]], `${largo(k.R * Math.abs(k.barrido), e)} (R ${largo(k.R, e)})`);
   };
+  const lados = (cierra) => { for (const { A, B, k } of ladosDe(a, cierra)) if (k) rotuloArco(k); else rotulo(A, B, largo(dist(A, B), e)); };
   const punto = [p[0], [p[0][0] + 0.01, p[0][1]]]; // un toque suelto también deja marca
 
   switch (a.tipo) {
@@ -407,18 +490,18 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       break;
     }
     case "cadena": {
-      P(camino(p));
+      P(trazoDe(a));
       for (const q of p) P(redondo(q, w * 1.6), { trazo: null, relleno: c });
-      figura(p);
-      if (p.length === 2) { lados(p); break; }
+      figura(contorno(a));
+      if (p.length === 2) { lados(); break; }
       // Primero el total, junto al último punto, donde no tape ningún tramo.
-      const f = p[p.length - 1], u = arriba(giro), d = [u[1], -u[0]], s = `Total ${largo(recorrido(p), e)}`, h = tam * 0.6 + w;
+      const f = p[p.length - 1], u = arriba(giro), d = [u[1], -u[0]], s = `Total ${largo(largoDe(a), e)}`, h = tam * 0.6 + w;
       enSitioLibre([
         [f[0] + u[0] * tam, f[1] + u[1] * tam], [f[0] - u[0] * (tam * 1.4 + w), f[1] - u[1] * (tam * 1.4 + w)],
         [f[0] + d[0] * h - u[0] * tam * 0.3, f[1] + d[1] * h - u[1] * tam * 0.3, 0], [f[0] - d[0] * h - u[0] * tam * 0.3, f[1] - d[1] * h - u[1] * tam * 0.3, 2],
         [f[0] + u[0] * tam * 2.2, f[1] + u[1] * tam * 2.2], [f[0] - u[0] * tam * 2.6, f[1] - u[1] * tam * 2.6],
       ], giro, s);
-      if (a.cotas) lados(p);
+      if (a.cotas) lados();
       break;
     }
     case "arco": {
@@ -430,8 +513,7 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       // Rótulo por fuera, en la tangente del punto medio de la curva.
       figura(q);
       centroFig = k.C;
-      const f = k.a0 + k.barrido / 2, m = [k.C[0] + k.R * Math.cos(f), k.C[1] + k.R * Math.sin(f)], t = [-Math.sin(f) * k.R * 0.5, Math.cos(f) * k.R * 0.5];
-      rotulo([m[0] - t[0], m[1] - t[1]], [m[0] + t[0], m[1] + t[1]], `${largo(largoArco(p), e)} (R ${largo(k.R, e)})`);
+      rotuloArco(k);
       break;
     }
     case "angulo": {
@@ -473,14 +555,34 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       if (d.length) P([...d, ["h"]]);
       break;
     }
-    case "area":
-      P(camino(p, true), { relleno: c, trazo: null, alfa: 0.15 });
-      P(camino(p, true));
-      figura(p, p.length > 2);
-      if (p.length < 3) { lados(p); break; }
-      centrado(centro(p), [superficie(areaDe(p), e), `P ${largo(recorrido(p, true), e)}`]);
-      if (a.cotas) lados(p, true);
+    case "area": {
+      const H = a.huecos ?? [], sentido = Math.sign(areaConSigno(a));
+      // Los huecos, recorridos al revés que el contorno: así el relleno los deja vacíos.
+      P([...trazoDe(a, true), ...H.flatMap((h) => trazoDe(Math.sign(areaConSigno(h)) === sentido ? alReves(h) : h, true))], { relleno: c, trazo: null, alfa: 0.15 });
+      P(trazoDe(a, true));
+      for (const h of H) P(trazoDe(h, true), { w: w * 0.8, dash: [w * 4, w * 3] });
+      if (p.length < 3 && !a.curvas) { figura(p); lados(); break; }
+      figura(contorno(a, true), true);
+      for (const h of H) { const q = contorno(h, true); for (let i = 0, j = q.length - 1; i < q.length; j = i++) ocupado.push([q[j], q[i]]); }
+      const bruta = areaBruta(a), resta = areaHuecos(a);
+      centrado(sitioRotulo(a), [
+        superficie(Math.max(0, bruta - resta), e),
+        ...(H.length ? [`${superficie(bruta, e)} - ${superficie(resta, e)} (${H.length} ${H.length === 1 ? "hueco" : "huecos"})`] : []),
+        `P ${largo(largoDe(a, true), e)}`,
+      ]);
+      if (a.cotas) {
+        for (const h of H) { const t = `-${superficie(areaBruta(h), e)}`; if (Math.sqrt(areaBruta(h)) > ancho(t, tam) * 0.9) centrado(centro(contorno(h, true)), [t]); }
+        lados(true);
+      }
       break;
+    }
+    case "hueco": {
+      // Mientras se dibuja; al terminar pasa a ser parte de su área.
+      const cierra = p.length > 2 || !!a.curvas;
+      P(trazoDe(a, cierra), { relleno: cierra ? "#ffffff" : null, w: w * 1.2, dash: [w * 4, w * 3] });
+      if (cierra) centrado(centro(contorno(a, true)), [`-${superficie(areaBruta(a), e)}`]);
+      break;
+    }
     case "conteo": {
       P(redondo(p[0], tam * 0.75), { trazo: "#ffffff", w: w * 0.8, relleno: c });
       centrado(p[0], [String(num)]);
@@ -493,9 +595,9 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
       if (a.cotas) rotulo(p[0], p[1], largo(dist(p[0], p[1]), e));
       break;
     case "polilinea":
-      P(camino(p));
-      figura(p);
-      if (a.cotas) lados(p);
+      P(trazoDe(a));
+      figura(contorno(a));
+      if (a.cotas) lados();
       break;
     case "flecha": {
       const [A, B] = p, l = dist(A, B) || 1, k = Math.min(Math.max(w * 5, tam * 0.8), l * 0.6), f = Math.atan2(B[1] - A[1], B[0] - A[0]);
@@ -603,9 +705,12 @@ export function trazos(a, { giro = 0, w = a.grosor, tam = a.tam, min = 0, num = 
 /** Valor medido, con su unidad (y el perímetro en las áreas). */
 export function valor(a) {
   const e = a.escala ?? PAPEL;
-  if (a.tipo === "distancia" || a.tipo === "cadena") return { v: recorrido(a.pts) * e.porPt, u: e.unidad };
+  if (a.tipo === "distancia" || a.tipo === "cadena") return { v: largoDe(a) * e.porPt, u: e.unidad };
   if (a.tipo === "angulo") return { v: grados(a.pts), u: "°" };
   if (a.tipo === "arco") return { v: largoArco(a.pts) * e.porPt, u: e.unidad };
-  if (a.tipo === "area") return { v: areaDe(a.pts) * e.porPt ** 2, u: e.unidad + "²", per: recorrido(a.pts, true) * e.porPt };
+  if (a.tipo === "area") {
+    const bruta = areaBruta(a) * e.porPt ** 2, resta = areaHuecos(a) * e.porPt ** 2;
+    return { v: Math.max(0, bruta - resta), u: e.unidad + "²", per: largoDe(a, true) * e.porPt, bruta, resta };
+  }
   return { v: 1, u: "ud" };
 }
