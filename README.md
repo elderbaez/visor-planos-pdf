@@ -80,7 +80,8 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   y paneles arriba a la izquierda, documento y «Guardar PDF» arriba a la derecha, ayudas al dibujo abajo a la izquierda,
   zoom abajo a la derecha). Las herramientas van en el costado agrupadas: cada botón enseña la última usada de su grupo
   y la flechita de su esquina (o el botón derecho, o mantener pulsado con el dedo) despliega las demás. «Página entera»
-  y «ajustar al ancho» encajan la hoja en lo que dejan libre los paneles. En el teléfono siguen las barras de siempre.
+  y «ajustar al ancho» encajan la hoja en lo que dejan libre los paneles. El panel lateral se abre pegado al
+  borde y las herramientas pasan a su derecha, junto al plano. En el teléfono siguen las barras de siempre.
 - **Atajos de teclado** para casi todo, con su tecla en el rótulo de cada botón; `?` (o el menú «⋯») muestra la lista:
   una letra por herramienta (V, D, C, A, N, L, P, R, O, T…), G para girar, M para las mediciones, W para el grosor,
   Mayús+H para hojas e índice, Ctrl+↑/↓ para cambiar de página, y F3, F8, F10 y F11 como en CAD.

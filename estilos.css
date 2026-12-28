@@ -383,7 +383,9 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
   .isla .ico { height: 34px; }
   #flotan { position: absolute; z-index: 3; top: 64px; left: 76px; right: 76px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
   body:has(#panel:not([hidden])) #flotan { right: 302px; }
-  body:has(#lateral:not([hidden])) #flotan { left: 324px; }
+  /* El panel lateral va pegado al borde, y las herramientas pasan a su derecha, junto al plano. */
+  body:has(#lateral:not([hidden])) #herramientas { left: 292px; }
+  body:has(#lateral:not([hidden])) #flotan { left: 358px; }
   #buscador, #opciones { pointer-events: auto; max-width: 100%; height: 46px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
   #opciones.vacia { height: 36px; padding: 0 14px; border-radius: 18px; }
   #opciones.vacia #pista { font-size: 13px; }
@@ -392,11 +394,12 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
   #islaZoom .grupo { gap: 2px; }
   #herramientas { position: absolute; z-index: 3; left: 10px; top: 50%; transform: translateY(-50%); width: auto; max-height: calc(100% - 150px); padding: 4px; gap: 2px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
   #herramientas hr { margin: 4px 0; }
-  #lateral { position: absolute; z-index: 3; left: 72px; top: 64px; bottom: 64px; width: 240px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); overflow: hidden; }
+  #lateral { position: absolute; z-index: 3; left: 10px; top: 64px; bottom: 64px; width: 272px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); overflow: hidden; }
   #panel { position: absolute; z-index: 3; right: 10px; top: 64px; bottom: 64px; width: 280px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
   #riel { top: 64px; bottom: 64px; }
   #aviso { bottom: 72px; border-color: var(--borde-isla); border-radius: 10px; background: var(--isla); box-shadow: var(--sombra); }
   #tiempos, #leyenda { left: 72px; bottom: 66px; }
+  body:has(#lateral:not([hidden])) :is(#tiempos, #leyenda) { left: 354px; }
   #copiar { bottom: 120px; }
   #inicio { inset: 72px 24px 24px; }
   #menu { background: var(--isla); border-color: var(--borde-isla); border-radius: 10px; box-shadow: var(--sombra); }
@@ -501,7 +504,6 @@ body { position: relative; }
 #listaHallar b { font-weight: 600; }
 #listaHallar small { overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--suave); }
 #listaHallar i { flex: none; padding: 2px 8px; border-radius: 10px; font-style: normal; font-size: 12px; color: var(--acento); background: var(--activo); }
-@media (min-width: 761px) { #lateral { width: 272px; } body:has(#lateral:not([hidden])) #flotan { left: 356px; } }
 @media (max-width: 760px) {
   #verRefs, #dividir { display: none; }
   #lateral { width: min(300px, 85%); }

@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=32">
-<script src="arranque.js?v=32"></script>
+<link rel="stylesheet" href="estilos.css?v=33">
+<script src="arranque.js?v=33"></script>
 </head>
 <body>
 <header id="barra">
@@ -92,7 +92,6 @@
 </div>
 </div>
 <div id="cuerpo">
-  <nav id="herramientas" aria-label="Herramientas" hidden></nav>
   <aside id="lateral" aria-label="Hojas, índice y capas" hidden>
     <div class="pestanas" role="tablist">
       <button data-pestana="hojas" role="tab" aria-selected="true">Hojas</button>
@@ -103,6 +102,7 @@
     </div>
     <div id="contenidoLateral"></div>
   </aside>
+  <nav id="herramientas" aria-label="Herramientas" hidden></nav>
   <main id="vista">
     <canvas id="lienzo" tabindex="0" aria-label="Documento"></canvas>
     <div id="riel" hidden><div id="pulgar"></div></div>
@@ -295,6 +295,6 @@
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <input id="archivoFoto" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=32"></script>
+<script type="module" src="app.js?v=33"></script>
 </body>
 </html>

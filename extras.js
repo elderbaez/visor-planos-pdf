@@ -38,6 +38,7 @@ export function crearExtras(v) {
     lateral.hidden = !si;
     $("verLateral").setAttribute("aria-pressed", String(si));
     $("pista").classList.remove("visible"); // en el teléfono flotaría encima
+    v.recolocar();
     if (si) rellenar();
   }
 
