@@ -1,7 +1,7 @@
 // Conjunto de planos: varios PDF que se leen juntos. Reconoce el código de cada hoja
 // y las referencias entre ellas, y las enseña en una segunda vista, al lado del plano.
-import { icono } from "./herramientas.js?v=33";
-import * as R from "./referencias.js?v=33";
+import { icono } from "./herramientas.js?v=34";
+import * as R from "./referencias.js?v=34";
 
 const $ = (id) => document.getElementById(id);
 const cota = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -240,6 +240,9 @@ export function crearConjunto(v) {
     const h = d.hojas[p];
     if (!h) return null;
     const i = R.lineaEn(h, pt, 1 / z);
+    // Un código dentro de una frase («TABLERO TD-01 EN SALA») se busca él, no la frase.
+    const c = i < 0 ? null : R.codigoBajo(h, i, pt);
+    if (c) return { d, p, ...c };
     return i < 0 || h.t[i].length > 120 ? null : { d, p, q: R.esquinas(h.q, i), t: h.t[i].trim() };
   }
 
@@ -799,12 +802,12 @@ export function crearConjunto(v) {
   function fila(d, p, x, es) {
     const f = crear("div", "plano" + (es ? " actual" : "")), b = crear("button", "irPlano");
     f.dataset.p = d === base ? p : -1;
-    b.append(crear("b", x.codigo ? "" : "sin", x.codigo || `Hoja ${p + 1}`), crear("small", "", x.titulo || (d.hojas[p] ? "Sin título" : "…")));
+    b.append(crear("b", x.codigo ? "" : "sin", x.codigo || `Hoja ${p + 1}`), crear("small", "", x.titulo || (!d.hojas[p] ? "…" : d.hojas[p].t.length ? "Sin título" : "Sin texto que leer (imagen o letras dibujadas)")));
     b.title = d === base ? "Ir a esta hoja" : "Ver esta hoja al lado";
     b.onclick = () => { if (d === base) v.irA(p); else mostrar(d, p); if (v.movil) $("cerrarLateral").click(); };
     f.append(b, boton("lapiz", "Cambiar el código", () => {
       const i = crear("input");
-      i.value = x.codigo; i.maxLength = 24; i.placeholder = "A-101"; i.setAttribute("aria-label", "Código de la hoja");
+      i.value = x.codigo; i.maxLength = 60; i.placeholder = "A-101"; i.setAttribute("aria-label", "Código de la hoja");
       const listo = (si) => {
         i.onblur = null;
         if (si && i.value.trim() !== x.codigo) { apuntar(d, { codigos: { ...propias(d).codigos, [p]: i.value.trim() } }); i.remove(); identificar(d); } else { i.remove(); lista(); }

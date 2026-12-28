@@ -16,7 +16,10 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   tocarlas, la hoja a la que mandan se abre al lado, en el detalle que dicen. A trazos, las que mandan a una hoja que no
   está. Tocar cualquier otro texto (un ambiente, una columna) enseña en qué hojas sale, con su título primero, y se
   puede dejar enlazado con la chincheta. `Ctrl+Mayús+F` busca en todos los planos. Los planos escaneados, o con las
-  letras convertidas en dibujo, no tienen texto que leer.
+  letras convertidas en dibujo, no tienen texto que leer («Planos» dice qué hojas son).
+- **Códigos escritos de cualquier manera**: `A-101`, `A_101`, `A101` o `A 101` son el mismo, solo o dentro de otro texto
+  (`2024_ARQ_A_101_R0.dwg`, «IE-01 - ALUMBRADO»). Se leen también las letras SHX de AutoCAD (las que deja como
+  comentarios), los textos que el PDF dibuja en trozos y las fuentes sin tabla Unicode.
 - **Pantalla dividida** (`Mayús+B`): dos planos con su propio zoom, uno al lado del otro (o encima, en vertical y en el
   teléfono). Dentro también se siguen referencias, con un botón para volver; «Cambiar los lados» pasa ese plano a la
   vista principal para medir y anotar.

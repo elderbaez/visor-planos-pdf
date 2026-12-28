@@ -16,9 +16,59 @@ export const clave = (s) => llano(s).replace(/[^A-Z0-9]/g, "");
 
 const CODIGO = "[A-Z]{1,4}(?:[-_.][A-Z]{1,4}){0,2}[-_.]?\\d{1,4}(?:[-_.]\\d{1,3})?[A-Z]?";
 const SOLO = new RegExp(`^${CODIGO}$`);
+
+/** Los grupos de letras o de cifras de un texto en mayúsculas: [{ x, a, b, s }], donde `s`
+ *  es lo que lo separa del anterior («A_101-R0» → A, 101 con «_», R con «-», 0 con «»). */
+function grupos(T) {
+  const r = [], re = /[A-Z]+|\d+/g;
+  for (let m, b = 0; (m = re.exec(T)); b = re.lastIndex) r.push({ x: m[0], a: m.index, b: re.lastIndex, s: r.length ? T.slice(b, m.index) : "^" });
+  return r;
+}
+const cifras = (x) => x >= "0" && x < ":";
+const llave = (G) => G.map((g, i) => (cifras(g.x) ? (i && cifras(G[i - 1].x) ? "." : "") + g.x.replace(/^0+(?=\d)/, "") : (i && !cifras(G[i - 1].x) ? "." : "") + g.x)).join("");
+/** Un código sin separadores ni ceros de relleno, pero sin juntar grupos: «A-01», «A_1» y «A01»
+ *  son el mismo, y «1.01» no es «101». */
+export const canon = (s) => llave(grupos(llano(s)));
+
+const PALABRA_HOJA = /^(LAMINA|LAM|PLANO|HOJA|SHEET|DWG|DRAWING|CODIGO|COD|ARCHIVO|FILE|DETALLE|DET|CORTE|VER|PAG|PAGINA)$/;
+/** Lo que tiene forma de código dentro de un texto en mayúsculas: [{ a, b }]. Grupos cortos unidos
+ *  por «-», «_» o «.», con letras y cifras («2024_HRG_ARQ_A_101»); no entran las palabras de
+ *  alrededor, la revisión ni la extensión del archivo. */
+export function codigosEn(T) {
+  const G = grupos(T), r = [];
+  for (let i = 0; i < G.length;) {
+    let j = i + 1;
+    while (j < G.length && /^[-_.]?$/.test(G[j].s)) j++;
+    let a = i, b = j;
+    i = j;
+    const suelto = (k) => /[-_.]/.test(G[k]?.s ?? "") || k >= j;
+    // Por detrás: extensión, revisión y palabras («…_REV01.dwg», «…_PLANTA_BAJA»).
+    let k = a;
+    while (k < b && (cifras(G[k].x) || G[k].x.length <= 4) && !(k > a && PALABRA_HOJA.test(G[k].x))) k++;
+    if (k === a) { // empieza por una palabra: «PLANTA_A_101», «LAMINA_ARQ_01»
+      while (k < b && !cifras(G[k].x) && (G[k].x.length > 4 || PALABRA_HOJA.test(G[k].x))) k++;
+      if (k === b || !suelto(k)) continue;
+      a = k;
+      while (k < b && (cifras(G[k].x) || G[k].x.length <= 4)) k++;
+    } else if (PALABRA_HOJA.test(G[a].x) && a + 1 < b && suelto(a + 1)) a++;
+    if (k < b && !suelto(k)) continue; // «12345METROS»
+    b = k;
+    if (b - a > 2 && /^(DWG|PDF|DGN|RVT|DXF)$/.test(G[b - 1].x)) b--;
+    if (b - a > 3 && cifras(G[b - 1].x) && /^(R|REV|V)$/.test(G[b - 2].x) && /[-_.]/.test(G[b - 2].s)) b -= 2;
+    while (b > a && !cifras(G[b - 1].x) && /[-_.]/.test(G[b - 1].s) && b - a > 2) b--; // «A_101_PISO»
+    const L = G.slice(a, b);
+    if (L.length < 2 || L.length > 10 || !L.some((g) => cifras(g.x)) || L.every((g) => cifras(g.x))) continue;
+    r.push({ a: L[0].a, b: L.at(-1).b });
+  }
+  return r;
+}
+/** ¿Es una medida, una fecha o algo así, y no un código? */
+const RARO = /^(?:\d+(?:[.]\d+)?(?:M|MM|CM|KG|KN|M2|M3|PSI|KVA|KW|HP|V|W|A)|(?:R|REV|V|NO|NRO|ESC)\.?\d+|(?:N|H|HT|L|E|S|Z)\.?[1-9]\d?|\d+[-_.](?:ENE|FEB|MAR|ABR|MAY|JUN|JUL|AGO|SEP|SET|OCT|NOV|DIC|JAN|APR|AUG|DEC)[-_.]\d+)$/;
+
 const HOJA = "(?:LAMINA|LAM|PLANO|HOJA|SHEET|DWG|DRAWING)";
 const ROTULO = new RegExp(`^(?:(?:NUMERO|NUM|NRO|N)[°º.O]*\\s*(?:DE\\s*)?)?(?:${HOJA}|CODIGO|COD)\\b\\.?\\s*(?:(?:DE|DEL)\\s+(?:PLANO|LAMINA|HOJA)\\b)?\\s*(?:(?:NUMERO|NUMBER|NUM|NRO|NO|N)?[°º.]*)?\\s*[:.\\-#]*\\s*`);
 const CON_ROTULO = new RegExp(ROTULO.source + `([A-Z]{1,4}(?:[-_. ][A-Z]{1,4}){0,2}[-_. ]?\\d{1,4}(?:[-_.]\\d{1,3})?[A-Z]?)$`);
+const ROTULO_FIN = /(?:l[aá]mina|plano|hoja|sheet|c[oó]digo|archivo|file)\s*(?:n[°º.o]*)?\s*[:.\-#]*\s*$/i;
 const TITULO = /\b(PLANTAS?|PLAN|CORTES?|SECCION(ES)?|SECTIONS?|ELEVACION(ES)?|ELEVATIONS?|ALZADOS?|FACHADAS?|DETALLES?|DETAILS?|PLANO|CUADROS?|ESQUEMAS?|DIAGRAMAS?|ISOMETRICOS?|TECHOS?|CUBIERTAS?|CIMENTACION|CIMIENTOS|LOSAS?|ALIGERADOS?|INSTALACIONES|DISTRIBUCION|UBICACION|EMPLAZAMIENTO|TOPOGRAFICO|LISTADO|INDICE|LEYENDA|SCHEDULE|NOTES|ESPECIFICACIONES|DESAGUE|AGUA|ALUMBRADO|TOMACORRIENTES|ESTRUCTURAS?|ARQUITECTURA)\b/;
 
 const lado = (q, i, a, b) => Math.hypot(q[i * 8 + b * 2] - q[i * 8 + a * 2], q[i * 8 + b * 2 + 1] - q[i * 8 + a * 2 + 1]);
@@ -31,34 +81,59 @@ export function relativo([x0, y0, x1, y1, g], [x, y]) {
   return g === 90 ? [v, u] : g === 180 ? [1 - u, v] : g === 270 ? [1 - v, 1 - u] : [u, 1 - v];
 }
 
+/** Rótulos cuyo código no es el de la hoja. */
+const DE_OTRO = /(?:PROYECTO|PROJECT|CONTRATO|EXPEDIENTE|CLIENTE|PROPIETARIO|LICITACION|REGISTRO|REVISION|FECHA|DATE|TELEFONO|TELF?|RUC|CUI|SNIP|CAP|CIP|NORMA|VER|VEASE|SEE|SEGUN|REF|REFERENCIA|VIENE DE|CONTINUA EN)[\s:.°º#-]*(?:N[°º.O]*\s*)?(?:EN\s+)?$/;
 /** Lo que podría ser el código de una hoja, con sus puntos. */
 function candidatos(h, caja) {
   const r = [], rotulos = [], veces = new Map();
+  const con = (i, a, b, puntos, mas) => {
+    const t = h.t[i], L = t.length || 1, k = i * 8, f = (a + b) / 2 / L;
+    const c = { i, a, b, codigo: t.slice(a, b), puntos, h: alto(h.q, i), ...mas };
+    c.p = [(h.q[k] + (h.q[k + 2] - h.q[k]) * f + h.q[k + 6] + (h.q[k + 4] - h.q[k + 6]) * f) / 2, (h.q[k + 1] + (h.q[k + 3] - h.q[k + 1]) * f + h.q[k + 7] + (h.q[k + 5] - h.q[k + 7]) * f) / 2];
+    c.ancho = largo(h.q, i) * (b - a) / L;
+    const x = clave(c.codigo);
+    veces.set(x, (veces.get(x) ?? 0) + 1);
+    r.push(c);
+  };
   h.t.forEach((t, i) => {
-    if (t.length > 40) return;
-    const T = llano(t).trim(), m = T.match(CON_ROTULO);
-    if (m) return r.push({ i, codigo: t.trim().slice(-m[1].length), puntos: 5, h: alto(h.q, i) });
-    if (T.length <= 26 && ROTULO.test(T) && !T.replace(ROTULO, "")) return rotulos.push(i);
-    if (SOLO.test(T)) {
-      const c = clave(T);
-      veces.set(c, (veces.get(c) ?? 0) + 1);
-      r.push({ i, codigo: t.trim(), puntos: 0, h: alto(h.q, i) });
+    if (t.length > 140) return;
+    const T = llano(t);
+    if (T.length !== t.length) return;
+    const x = T.trim(), a0 = T.indexOf(x);
+    if (x.length <= 40) {
+      const m = x.match(CON_ROTULO);
+      if (m && !DE_OTRO.test(x.slice(0, x.length - m[1].length))) return con(i, a0 + x.length - m[1].length, a0 + x.length, 5);
+      if (x.length <= 26 && ROTULO.test(x) && !x.replace(ROTULO, "")) return rotulos.push(i);
+      if (/^REV[-_. ]?\d+$/.test(x)) return;
+      if (SOLO.test(x)) return con(i, a0, a0 + x.length, 0);
+      if (/^\d{1,3}$/.test(x)) return con(i, a0, a0 + x.length, -2, { numero: true });
     }
+    // Dentro de otro texto: «A-101 PLANTA BAJA», «ARCHIVO: 2024_ARQ_A_101_R0.dwg».
+    if (!/\d/.test(T)) return;
+    const L = codigosEn(T), rot = ROTULO.test(x);
+    L.forEach((c, k) => {
+      const s = T.slice(c.a, c.b), solo = c.a === a0 && c.b === a0 + x.length;
+      if (RARO.test(s) || (!solo && !/\d\d/.test(s)) || DE_OTRO.test(T.slice(0, c.a))) return;
+      con(i, c.a, c.b, rot && !k ? 3.5 : solo ? 0 : c.a === a0 || !k && /[:]\s*$/.test(T.slice(0, c.a)) ? -0.5 : -1.5, { dentro: !solo });
+    });
   });
-  const hm = r.reduce((m, c) => Math.max(m, c.h), 0) || 1;
+  const hm = r.reduce((m, c) => Math.max(m, c.numero ? 0 : c.h), 0) || 1;
   for (const c of r) {
-    const p = centro(h.q, c.i), [u, v] = relativo(caja, p);
+    const p = c.p, [u, v] = relativo(caja, p);
     c.u = u; c.v = v;
-    if (!c.puntos) for (const k of rotulos) {
+    if (c.puntos <= 0) for (const k of rotulos) {
       const z = centro(h.q, k);
-      if (Math.hypot(z[0] - p[0], z[1] - p[1]) < 5 * Math.max(c.h, alto(h.q, k)) + largo(h.q, c.i) / 2) { c.puntos = 3; break; }
+      if (Math.hypot(z[0] - p[0], z[1] - p[1]) < 5 * Math.max(c.h, alto(h.q, k)) + c.ancho / 2) { c.puntos += 3; c.junto = true; break; }
     }
     // Suele ser lo más grande de su clase y estar abajo a la derecha.
-    c.puntos += (2 * c.h) / hm + 2 * (1 - Math.min(1, Math.hypot(1 - u, 1 - v))) + (u > 0.75 || v > 0.8 ? 1 : 0);
-    c.puntos += /[-_.]/.test(c.codigo) || /\d\d/.test(c.codigo) ? 1 : -2;
+    c.puntos += (2 * Math.min(c.h, hm)) / hm + 2 * (1 - Math.min(1, Math.hypot(1 - u, 1 - v))) + (u > 0.75 || v > 0.8 ? 1 : 0);
+    if (!c.numero) c.puntos += /[-_.]/.test(c.codigo) || /\d\d/.test(c.codigo) ? 1 : -2;
+    if (/^[A-Z]+[-_. ]?(?:19|20)\d\d$/.test(llano(c.codigo))) c.puntos -= 2; // «PRY-2024»
     if (veces.get(clave(c.codigo)) > 2) c.puntos -= 1.5; // un eje o una marca repetida
   }
-  return r;
+  // Un número suelto solo puede ser el código si lo dice un rótulo («LÁMINA: 05»).
+  const v = r.filter((c) => !c.numero || c.junto);
+  return v.length > 400 ? v.sort((a, b) => b.puntos - a.puntos).slice(0, 400) : v;
 }
 
 /** Trabajo que se puede ir haciendo según se lee cada hoja. */
@@ -66,6 +141,10 @@ export const preparar = (h, caja) => (h.candidatos ??= candidatos(h, caja));
 
 /** Título de la hoja: lo más grande que parezca un título, mejor si está junto al código. */
 function titular(h, caja, cod) {
+  if (cod?.dentro) {
+    const t = h.t[cod.i], T = llano(t), d = t.slice(cod.b).replace(/^[\s:._–—-]+/, "").trim(), a = t.slice(0, cod.a).replace(ROTULO_FIN, "").replace(/[\s:._–—-]+$/, "").trim();
+    for (const x of [d, a]) if (/[A-Z]{4}/.test(llano(x)) && !/\.(DWG|PDF|DGN|RVT|DXF)\b/.test(T) && !/[_]/.test(x)) return x;
+  }
   const k = cod?.i ?? -1;
   h.titulos ??= new Map();
   if (!h.titulos.has(k)) h.titulos.set(k, buscarTitulo(h, caja, cod));
@@ -76,7 +155,7 @@ function buscarTitulo(h, caja, cod) {
   h.t.forEach((t, i) => { if (/\p{L}{3}/u.test(t)) hm = Math.max(hm, alto(h.q, i)); });
   h.t.forEach((t, i) => {
     const T = llano(t);
-    if (i === cod?.i || T.length > 90 || !/[A-Z]{4}/.test(T) || /^(ESCALA|ESC|SCALE|FECHA|DATE)\b/.test(T) || !T.replace(ROTULO, "")) return;
+    if (i === cod?.i || /^(PROYECTO|PROJECT|CLIENTE|PROPIETARIO|OBRA|ARCHIVO|FILE)\b\s*:/.test(T) || T.length > 90 || !/[A-Z]{4}/.test(T) || /^(ESCALA|ESC|SCALE|FECHA|DATE)\b/.test(T) || !T.replace(ROTULO, "")) return;
     let n = (2 * alto(h.q, i)) / hm + (TITULO.test(T) ? 2 : 0);
     if (cod) { const [u, v] = relativo(caja, centro(h.q, i)); if (Math.abs(u - cod.u) < 0.22 && Math.abs(v - cod.v) < 0.25) n += 1.5; }
     if (!mejor || n > mejor.n) mejor = { n, t: t.trim() };
@@ -84,10 +163,46 @@ function buscarTitulo(h, caja, cod) {
   return mejor?.t ?? "";
 }
 
-/** El texto que cae en una zona de la hoja ([u0, v0, u1, v1], de 0 a 1). */
+/** Los textos que tocan una zona de la hoja ([u0, v0, u1, v1], de 0 a 1), con la parte que cae dentro. */
 export function enZona(h, caja, [u0, v0, u1, v1]) {
   const r = [];
-  h.t.forEach((t, i) => { const [u, v] = relativo(caja, centro(h.q, i)); if (u >= u0 && u <= u1 && v >= v0 && v <= v1) r.push({ i, t: t.trim(), u, v, h: alto(h.q, i) }); });
+  h.t.forEach((t, i) => {
+    const [a, b, c, d] = esquinas(h.q, i).map((p) => relativo(caja, p)), P = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2], Q = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], n = t.length;
+    let x = n, y = -1;
+    for (let k = 0; k < n; k++) {
+      const f = (k + 0.5) / n, u = P[0] + (Q[0] - P[0]) * f, v = P[1] + (Q[1] - P[1]) * f;
+      if (u >= u0 && u <= u1 && v >= v0 && v <= v1) { x = Math.min(x, k); y = k; }
+    }
+    if (y < 0) return;
+    const f = (x + y + 1) / 2 / n, s = t.slice(x, y + 1);
+    r.push({ i, a: x + (s.length - s.trimStart().length), t: s.trim(), u: P[0] + (Q[0] - P[0]) * f, v: P[1] + (Q[1] - P[1]) * f, h: alto(h.q, i) });
+  });
+  return r.filter((x) => x.t);
+}
+/** El código que hay en la zona señalada: suelto, dentro de otro texto o repartido en casillas. */
+function codigoEnZona(h, caja, zona) {
+  const Z = enZona(h, caja, zona).sort((a, b) => b.h - a.h || a.u - b.u);
+  for (const z of Z) if (SOLO.test(llano(z.t))) return { ...z, codigo: z.t };
+  for (const z of Z) {
+    // La palabra entera, aunque el recuadro la corte por un lado.
+    const T = llano(h.t[z.i]), c = codigosEn(T).filter((c) => c.a < z.a + z.t.length && c.b > z.a && !RARO.test(T.slice(c.a, c.b)))[0];
+    if (c) return { ...z, codigo: h.t[z.i].slice(c.a, c.b), a: c.a, b: c.b, dentro: true };
+  }
+  const L = [...Z].sort((a, b) => (Math.abs(a.v - b.v) > 0.01 ? a.v - b.v : a.u - b.u)).filter((z) => /^[A-Z0-9][-A-Z0-9_.]{0,7}$|^[-_.]$/.test(llano(z.t)));
+  if (L.length > 1 && L.length < 8) {
+    const x = L.map((z) => z.t).join("-").replace(/-*([-_.])-*/g, "$1");
+    if (/\d/.test(x)) return { ...L[0], codigo: x };
+  }
+  const z = Z.find((z) => /\d/.test(z.t) && z.t.length <= 24);
+  return z ? { ...z, codigo: z.t.replace(/^.*[:]\s*/, "") } : null;
+}
+
+/** ¿Es `b` el código `a`, o su parte final o principal? («2024_ARQ_A_101» contiene «A-101».) */
+const contiene = (a, b) => { const A = "." + canon(a) + ".", B = canon(b); return B.length > 1 && (A === `.${B}.` || (/\d/.test(B) && /[A-Z]/.test(B) && partes(a).has(B))); };
+/** Todos los trozos seguidos de un código que podrían nombrarlo: letras primero y cifras al final. */
+function partes(codigo) {
+  const G = grupos(llano(codigo)), r = new Set();
+  for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) if (!cifras(G[i].x) && (!i || G[i].s) && (cifras(G[j].x) || cifras(G[j - 1].x)) && (j + 1 === G.length || G[j + 1].s)) r.add(llave(G.slice(i, j + 1)));
   return r;
 }
 
@@ -103,72 +218,126 @@ export function identificar({ nombre, hojas, cajas, zona, indice = [] }) {
     if (!sitios.has(k)) sitios.set(k, []);
     sitios.get(k).push([p, clave(c.codigo)]);
   }));
-  const leidas = hojas.filter(Boolean).length;
+  const leidas = hojas.filter(Boolean).length, vistos = new Map();
+  /** Puntos por estar en un sitio (y sus vecinos) con un código distinto en cada hoja. */
+  function delSitio(a, b) {
+    const s = a * 1000 + b;
+    if (!vistos.has(s)) {
+      const en = new Set(), cods = new Set();
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [q, k] of sitios.get((a + i) * 1000 + b + j) ?? []) { en.add(q); cods.add(k); }
+      vistos.set(s, en.size < 2 ? 0 : cods.size >= en.size / 2 ? (5 * (en.size - 1)) / (leidas - 1) : -3);
+    }
+    return vistos.get(s);
+  }
   const marcas = new Map(); // códigos que el índice del PDF da a cada hoja
   for (const m of indice) {
-    const p = m.destino?.hoja, x = llano(m.titulo).trim().match(new RegExp(`^${CODIGO}(?=$|[\\s:_–-])`));
-    if (p != null && x && !marcas.has(p)) marcas.set(p, { codigo: m.titulo.trim().slice(0, x[0].length), titulo: m.titulo.trim().slice(x[0].length).replace(/^[\s:._–-]+/, "") });
+    const p = m.destino?.hoja, t = m.titulo.trim(), T = llano(t), x = T.length === t.length ? codigosEn(T).find((c) => !RARO.test(T.slice(c.a, c.b)) && (!c.a || /\d\d/.test(T.slice(c.a, c.b)))) : null;
+    if (p != null && x && !marcas.has(p)) marcas.set(p, { codigo: t.slice(x.a, x.b), titulo: (t.slice(x.b).replace(/^[\s:._–-]+/, "") || t.slice(0, x.a).replace(ROTULO_FIN, "").replace(/[\s:._–-]+$/, "")) });
   }
-  const delNombre = n === 1 ? llano(nombre.replace(/\.pdf$/i, "")).match(new RegExp(`(?:^|[^A-Z0-9])(${CODIGO})(?![A-Z0-9])`)) : null;
-  return hojas.map((h, p) => {
+  const N = llano(nombre.replace(/\.pdf$/i, "")), enNombre = n === 1 ? codigosEn(N).map((c) => N.slice(c.a, c.b)).find((c) => !RARO.test(c)) : null;
+  const F = hojas.map((h, p) => {
     const marca = marcas.get(p);
     if (!h) return { codigo: marca?.codigo ?? "", titulo: marca?.titulo ?? "" };
     const caja = cajas(p);
     if (zona) {
-      const z = enZona(h, caja, zona).sort((a, b) => b.h - a.h || a.u - b.u);
-      const con = z.find((x) => SOLO.test(llano(x.t))) ?? z.find((x) => /\d/.test(x.t) && x.t.length <= 24);
-      if (con) return { codigo: con.t.replace(/^.*[:]\s*/, ""), titulo: marca?.titulo || titular(h, caja, con) };
+      const con = codigoEnZona(h, caja, zona);
+      if (con) return { codigo: con.codigo, titulo: marca?.titulo || titular(h, caja, con) };
     }
     let mejor = null;
     for (const c of C[p]) {
       let x = c.puntos;
       if (leidas > 1) {
-        const [a, b] = de(c), en = new Set(), cods = new Set();
-        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [q, k] of sitios.get((a + i) * 1000 + b + j) ?? []) { en.add(q); cods.add(k); }
-        if (en.size > 1) x += cods.size >= en.size / 2 ? (5 * (en.size - 1)) / (leidas - 1) : -3;
+        x += delSitio(...de(c));
       }
-      if (marca && clave(marca.codigo) === clave(c.codigo)) x += 6;
-      if (delNombre && clave(delNombre[1]) === clave(c.codigo)) x += 4;
+      if (marca && contiene(marca.codigo, c.codigo)) x += 6;
+      if (enNombre && contiene(enNombre, c.codigo)) x += 4;
       if (!mejor || x > mejor.x) mejor = { ...c, x };
     }
-    if (mejor && mejor.x < 4.5) mejor = null;
-    const codigo = mejor?.codigo ?? marca?.codigo ?? delNombre?.[1] ?? "";
+    if (mejor && mejor.x < (mejor.dentro ? 5.5 : 4.5)) mejor = null;
+    const codigo = mejor?.codigo ?? marca?.codigo ?? enNombre ?? "";
     return { codigo, titulo: marca?.titulo || titular(h, caja, mejor) };
   });
+  return zona ? F : sinComun(F);
 }
 
-/** ¿Demasiado corto para fiarse de él suelto? («P1» también puede ser una puerta.) */
-const corto = (c) => !/[-_.]/.test(c) && c.replace(/\D/g, "").length < 2;
-const MANDA = /(?:^|[^A-Z])(?:VER|VEASE|SEE|REF|SEGUN|EN|LAMINA|LAM|PLANO|HOJA|SHEET|DWG|DRAWING)\b[\s.:]*(?:(?:EN|EL|LA|PLANO|LAMINA|LAM|HOJA|SHEET|DWG|DETALLE|DET)\b[\s.:]*)*(?:N[°º.O]*\s*)?$/;
-const NUMERO = /(?:^|[^A-Z0-9])(\d{1,3}[A-Z]?|[A-Z]\d?)\s*[/\\]\s*$/, GUION = /(?:^|[^A-Z0-9.])(\d{1,2})\s*-\s*$/;
+/** «2024_HRG_ARQ_A_101» → «ARQ_A_101»: fuera lo de delante que es igual en todas las hojas,
+ *  mientras lleve cifras o quede un código con sus letras. */
+function sinComun(F) {
+  const L = F.filter((f) => f.codigo).map((f) => grupos(llano(f.codigo)));
+  if (L.length < 2 || L.some((G) => G.length < 4)) return F;
+  let n = 0;
+  while (L.every((G) => G.length - n > 2 && G[n].x === L[0][n].x && /[-_.]/.test(G[n + 1].s))) n++;
+  // Hasta el último grupo de cifras (el año, el nº de proyecto) y las siglas que lo siguen si quedan otras.
+  let c = 0;
+  for (let k = 0; k < n; k++) if (cifras(L[0][k].x)) c = k + 1;
+  if (c && c < n && L.every((G) => !cifras(G[c].x) && !cifras(G[c + 1].x) && !cifras(G[c + 2]?.x ?? "0"))) c++;
+  if (!c || L.some((G) => cifras(G[c].x) && !G.slice(c).some((g) => !cifras(g.x)))) return F;
+  return F.map((f) => (f.codigo ? { ...f, codigo: f.codigo.slice(grupos(llano(f.codigo))[c].a) } : f));
+}
 
-/** Prepara la búsqueda de los códigos de `codigos` ([{ codigo, … }]) en un texto. */
+const MANDA = /(?:^|[^A-Z])(?:VER|VEASE|SEE|REF|SEGUN|EN|LAMINA|LAM|PLANO|HOJA|SHEET|DWG|DRAWING)(?![A-Z])[\s.:_]*(?:(?:EN|EL|LA|PLANO|LAMINA|LAM|HOJA|SHEET|DWG|DETALLE|DET)(?![A-Z])[\s.:_]*)*(?:N[°º.O]*\s*)?$/;
+/** Que manda a una hoja sin ninguna duda (para los códigos que son solo un número). */
+const MANDA_HOJA = /(?:^|[^A-Z])(?:LAMINA|LAM|PLANO|HOJA|SHEET|DWG|DRAWING)(?![A-Z])[\s.:_]*(?:N[°º.O]*\s*)?$/;
+const NUMERO = /(?:^|[^A-Z0-9])(\d{1,3}[A-Z]?|[A-Z]\d?)\s*[/\\|]\s*$/, GUION = /(?:^|[^A-Z0-9._-])(\d{1,2})\s*[-_]\s*$/, DETALLE = /(?:DETALLE|DET|CORTE|SECCION|DETAIL|SECTION)[\s._-]*(?:N[°º.O]*\s*)?(\d{1,3}[A-Z]?|[A-Z]\d?)[\s_-]+(?:(?:EN|DE|VER|PLANO|LAMINA|LAM|HOJA)[\s_.-]+)*$/;
+
+/** Prepara la búsqueda de los códigos de `codigos` ([{ codigo, … }]) en un texto. Cada hoja responde
+ *  a su código entero y también a sus partes («PRY-ARQ-A-101» a «A-101») si no son de otra hoja. */
 export function buscadorDeCodigos(codigos) {
-  const por = new Map();
+  const por = new Map(), otros = new Map(), claves = new Set();
   for (const c of codigos) {
-    const k = clave(c.codigo);
-    if (k.length < 2) continue;
+    const k = canon(c.codigo);
+    if (!k || (k.length < 2 && !/^\d$/.test(k))) continue;
     if (!por.has(k)) por.set(k, []);
     por.get(k).push(c);
+    claves.add(clave(c.codigo));
+    for (const x of partes(c.codigo)) if (x !== k && !/^(R|REV|V)\d+$/.test(x)) {
+      if (!otros.has(x)) otros.set(x, new Map());
+      otros.get(x).set(k, c);
+    }
   }
-  // Cada código, con sus separadores opcionales; los largos primero («A-101.1» antes que «A-101»).
-  const patron = [...por.keys()].sort((a, b) => b.length - a.length).map((k) => (k.match(/[A-Z]+|\d+/g) ?? []).join("[-_. ]?"));
-  const deCodigo = [...por].map(([k, l]) => [k, l[0].codigo]);
-  // Entre dos grupos de cifras el separador no es opcional: «1.01» no es «101».
-  for (const [k, c] of deCodigo) {
-    const p = llano(c).match(/[A-Z]+|\d+/g) ?? [], viejo = (k.match(/[A-Z]+|\d+/g) ?? []).join("[-_. ]?"), i = patron.indexOf(viejo);
-    if (i >= 0) patron[i] = p.map((x, j) => (j ? (/\d$/.test(p[j - 1]) && /^\d/.test(x) ? "[-_. ]" : "[-_. ]?") : "") + x).join("");
-  }
-  return { por, re: patron.length ? new RegExp(patron.join("|"), "g") : null };
+  for (const [x, m] of otros) if (m.size === 1 && !por.has(x) && /\d\d|\D\D/.test(x)) por.set(x, por.get([...m.keys()][0]));
+  return { por, claves, max: Math.max(0, ...codigos.map((c) => grupos(llano(c.codigo)).length)) };
 }
 
-const ROTAS = /(?:(\d{1,3}[A-Z]?|[A-Z])\s*\/\s*|(?:VER|VEASE|SEE|REF|SEGUN)\b[\s.:]*(?:(?:EN|EL|LA|PLANO|LAMINA|LAM|HOJA|SHEET|DWG|DETALLE|DET|CORTE|SECCION)\b[\s.:]*)*(?:N[°º.O]*\s*)?)([A-Z]{1,3}[-.]\d{1,4}(?:[.-]\d{1,2})?[A-Z]?|[A-Z]{1,3}\d{2,4}[A-Z]?)(?![A-Z0-9])/g;
+/** Los códigos conocidos que hay en `T`: [{ a, b, k, d, da }] (`d`: el detalle que se nombra delante). */
+function codigosConocidos(T, { por, max }) {
+  const G = grupos(T), r = [];
+  for (let i = 0; i < G.length; i++) {
+    let hay = null;
+    for (let j = i, n = 1; n <= max && j < G.length; j++, n++) {
+      if (n > 1 && !/^(?:\s?[-_.]\s?|\s)?$/.test(G[j].s)) break;
+      const L = G.slice(i, j + 1), k = llave(L);
+      if (por.has(k)) hay = { i, j, L, k };
+    }
+    if (!hay) continue;
+    const { j, L, k } = hay, a = G[i].a, b = G[j].b, antes = T.slice(0, a), tras = T.slice(b), p = G[i - 1], q = G[j + 1];
+    // No vale dentro de otra palabra («XA-101», «A-1012») ni si es la cola de otro código («CA-A-101», «A-101.3»).
+    if (/[A-Z0-9]$/.test(antes) || (/^[A-Z0-9]/.test(tras) && !/^(?:REV|R|V)\.?\s?\d{1,2}(?!\d)/.test(tras))) continue;
+    if (i && /^[-.]$/.test(G[i].s) && /^[A-Z]{1,2}$/.test(p.x) && !(i > 1 && /[-_.]/.test(p.s))) continue;
+    if (q && /^[-.]$/.test(q.s) && /^\d{1,3}$/.test(q.x)) continue;
+    let d = antes.match(NUMERO) ?? antes.match(DETALLE) ?? antes.match(GUION), manda = MANDA.test(antes);
+    if (d && r.length && a - d[0].length + d[0].lastIndexOf(d[1]) < r.at(-1).b) d = null; // «E-01/E-02»: no es el detalle 01
+    const todos = por.get(k), escrito = T.slice(a, b), num = (escrito.match(/\d+/g) ?? []).at(-1) ?? "";
+    if (/^\d+$/.test(k)) { if (!MANDA_HOJA.test(antes) || /^\s*(?:DE|OF|\/)\s*\d/.test(tras)) continue; } // «LÁMINA 05»
+    // Corto o escrito de otra manera, no hay que fiarse de él suelto («P1», «P 1» o «P-1» también pueden ser una puerta).
+    else if (!d && !manda) {
+      const corto = num.length < 2, ceros = !todos.some((c) => (llano(c.codigo).match(/\d+/g) ?? []).includes(num));
+      if (corto && (ceros || !/[-_.]/.test(escrito) || /\s/.test(escrito))) continue;
+      if (ceros && !/[-_.]/.test(escrito)) continue;
+    }
+    r.push({ a, b, k, d: d?.[1] ?? null, da: d ? a - d[0].length + d[0].lastIndexOf(d[1]) : a });
+    i = j;
+  }
+  return r;
+}
+
+const ROTAS = /(?:(?<![A-Z0-9])(\d{1,3}[A-Z]?|[A-Z])\s*\/\s*|(?<![A-Z])(?:VER|VEASE|SEE|REF|SEGUN)(?![A-Z])[\s.:]*(?:(?:EN|EL|LA|PLANO|LAMINA|LAM|HOJA|SHEET|DWG|DETALLE|DET|CORTE|SECCION)(?![A-Z])[\s.:]*)*(?:N[°º.O]*\s*)?)((?:[A-Z]{2,4}[-_.]){0,2}[A-Z]{1,3}[-_.]\d{1,4}(?:[-_.]\d{1,2})?[A-Z]?|[A-Z]{1,3}\d{2,4}[A-Z]?)(?![A-Z0-9])/g;
 const PAGINAS = /(?:(?:VER|VEASE|SEE)\s+(?:EN\s+)?(?:LA\s+|EL\s+)?(?:PAGINA|PAG|PAGE|PG|HOJA|LAMINA|LAM|PLANO|SHEET)|(?:^|[^A-Z])(?:PAGINA|PAG|PAGE|PG))\b\.?\s*(?:N[°º.O]*\s*)?(\d{1,4})(?![\dA-Z.,/-])(?!\s*(?:DE|OF|\/)\s*\d)/g;
 
 /** Referencias a otras hojas en la hoja `h` (leída con `pos`). `esta`: su código; `p`, su número; `n`, cuántas tiene su PDF.
  *  Cada una: { i, q (4 puntos), codigo, detalle, destinos: [los de `codigos`] | null, pagina }. */
-export function referencias(h, { por, re }, esta, p, n) {
-  const r = [], propia = clave(esta ?? "");
+export function referencias(h, B, esta, p, n) {
+  const { por } = B, r = [], propia = canon(esta ?? "");
   h.t.forEach((t, i) => {
     const T = llano(t), pos = h.pos[i], hasta = [];
     if (T.length !== t.length || !/\d/.test(T)) return;
@@ -177,21 +346,15 @@ export function referencias(h, { por, re }, esta, p, n) {
       hasta.push([a, b]);
       r.push({ i, a, b, q: tramo(h.q, i, pos[a] / 1000, (pos[b] ?? 1000) / 1000), h: alto(h.q, i), ...x });
     };
-    if (re) {
-      re.lastIndex = 0;
-      for (let m; (m = re.exec(T));) {
-        const a = m.index, b = a + m[0].length, antes = T.slice(0, a), k = clave(m[0]);
-        if (/[A-Z0-9]$/.test(antes) || /[A-Z][-.]$/.test(antes) || /^[A-Z0-9]/.test(T.slice(b)) || /^[-.]\d/.test(T.slice(b))) { re.lastIndex = a + 1; continue; }
-        const d = antes.match(NUMERO) ?? antes.match(GUION), todos = por.get(k) ?? [];
-        if (k === propia || !todos.length) continue;
-        if (corto(todos[0].codigo) && !d && !MANDA.test(antes)) continue;
-        poner(d ? a - d[0].length + d[0].indexOf(d[1]) : a, b, { codigo: t.slice(a, b), detalle: d?.[1] ?? null, destinos: todos });
-      }
+    for (const { a, b, k, d, da } of codigosConocidos(T, B)) {
+      const todos = por.get(k);
+      if (k === propia || todos.some((c) => canon(c.codigo) === propia)) continue;
+      poner(da, b, { codigo: t.slice(a, b), detalle: d, destinos: todos });
     }
     ROTAS.lastIndex = 0;
     for (let m; (m = ROTAS.exec(T));) {
-      const k = clave(m[2]), b = m.index + m[0].length, a = b - m[2].length;
-      if (k === propia || por.has(k) || /[A-Z0-9]$/.test(T.slice(0, m.index))) continue;
+      const k = canon(m[2]), b = m.index + m[0].length, a = b - m[2].length;
+      if (k === propia || por.has(k)) continue;
       poner(m[1] ? m.index : a, b, { codigo: t.slice(a, b), detalle: m[1] ?? null, destinos: null });
     }
     PAGINAS.lastIndex = 0;
@@ -244,9 +407,16 @@ export function lineasCon(h, texto, exacto) {
   const T = llano(texto).replace(/\s+/g, " ").trim(), r = [];
   if (!T) return r;
   h.llanas ??= h.t.map((t) => llano(t).replace(/\s+/g, " ").trim());
+  // Un código se encuentra lo escriban como lo escriban: «A101», «A-101» o «A_101».
+  const C = T.length <= 30 && /[A-Z]/.test(T) && /\d/.test(T) && !/\s\S+\s/.test(T) ? canon(T) : "";
+  if (C) h.canones ??= h.llanas.map((L) => (/\d/.test(L) ? grupos(L) : null));
   h.llanas.forEach((L, i) => {
     const k = L.indexOf(T);
-    if (k < 0) return;
+    if (k < 0) {
+      const G = C ? h.canones[i] : null;
+      if (G) for (let a = 0; a < G.length; a++) for (let b = a; b < G.length && b < a + 10 && (b === a || /^(?:\s?[-_.]\s?|\s)?$/.test(G[b].s)); b++) if ((a === 0 || G[a].s) && (b + 1 === G.length || G[b + 1].s) && llave(G.slice(a, b + 1)) === C) return void r.push(i);
+      return;
+    }
     if (!exacto || L === T || (!/[A-Z0-9]/.test(L[k - 1] ?? " ") && !/[A-Z0-9]/.test(L[k + T.length] ?? " "))) r.push(i);
   });
   return r;
@@ -264,5 +434,13 @@ export function lineaEn(h, [x, y], k = 0) {
     if (f < d) { d = f; mejor = i; }
   }
   return mejor;
+}
+/** El código que hay justo bajo el punto en la línea `i`, si la línea dice más cosas: { t, q } o null. */
+export function codigoBajo(h, i, [x, y]) {
+  const t = h.t[i], T = llano(t), k = i * 8, dx = h.q[k + 2] - h.q[k], dy = h.q[k + 3] - h.q[k + 1], n = t.length;
+  if (T.length !== n) return null;
+  const f = (((x - h.q[k]) * dx + (y - h.q[k + 1]) * dy) / (dx * dx + dy * dy || 1)) * n;
+  const c = codigosEn(T).find((c) => f >= c.a - 0.7 && f <= c.b + 0.7 && !RARO.test(T.slice(c.a, c.b)));
+  return c && c.b - c.a < T.trim().length ? { t: t.slice(c.a, c.b), q: tramo(h.q, i, c.a / n, c.b / n) } : null;
 }
 export const dentro = (q, [x, y], k = 0) => lineaEn({ t: [""], q: q.flat() }, [x, y], k) === 0;
