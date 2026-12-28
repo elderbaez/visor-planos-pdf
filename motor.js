@@ -107,6 +107,21 @@ export class Motor {
     return { cajas: Motor.cajas(s.slice(0, i)), texto: s.slice(i + 1) };
   }
 
+  /** Todo el texto de la hoja n, por líneas: { t: [texto], q: Float32Array(8 por línea),
+   *  pos: [dónde empieza cada letra, de 0 a 1000, y el final] (solo con `letras`) }. */
+  lineas(n, letras = false) {
+    const l = this.salida(this.x.lineas(n, letras ? 1 : 0)).split("\n");
+    l.pop();
+    const t = [], q = new Float32Array(l.length * 8), pos = letras ? [] : null;
+    l.forEach((f, i) => {
+      const a = f.indexOf("\t"), b = f.indexOf("\t", a + 1);
+      q.set(f.slice(0, a).split(" ").map(Number), i * 8);
+      pos?.push(f.slice(a + 1, b).split(" ").map(Number));
+      t.push(f.slice(b + 1));
+    });
+    return { t, q, pos };
+  }
+
   /** Gira la vista de todas las hojas (0, 90, 180, 270). */
   girar(grados) { this.x.girar(grados); }
 

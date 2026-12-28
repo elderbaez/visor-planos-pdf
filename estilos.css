@@ -410,3 +410,104 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
   #escala { order: 1 !important; } #estado .zoom { order: 2 !important; }
   #estado .zoom { flex: none; }
 }
+
+/* ---------- Conjunto de planos: lista, vista de al lado y dónde aparece un texto ---------- */
+.planos { display: flex; flex-direction: column; gap: 8px; }
+.planos input { width: 100%; min-width: 0; }
+.planos .nada { margin: 0; }
+.cabPlano { display: flex; align-items: center; gap: 4px; min-height: 32px; margin-top: 6px; padding-left: 8px; font-size: 12px; font-weight: 600; color: var(--suave); }
+.cabPlano span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plano { display: flex; align-items: center; gap: 0; border-radius: 6px; }
+.plano:hover { background: var(--encima); }
+.plano.actual { background: var(--activo); }
+.plano .irPlano { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 6px 8px; text-align: left; border-color: transparent; }
+.plano b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.plano b.sin { font-weight: 400; color: var(--suave); }
+.plano.actual b { color: var(--acento); }
+.plano small, .plano b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plano small { font-size: 12px; color: var(--suave); }
+#lateral .plano .ico { flex: none; width: 28px; min-width: 28px; color: var(--suave); }
+.plano .ico svg { width: 18px; height: 18px; }
+@media (hover: hover) and (pointer: fine) { .plano .ico { opacity: 0; } .plano:hover .ico, .plano:focus-within .ico { opacity: 1; } }
+.piePlanos { display: grid; gap: 6px; margin-top: 6px; }
+.conTexto { display: flex; align-items: center; gap: 8px; padding-left: 8px; font-size: 13px; text-align: left; }
+.conTexto svg { color: var(--suave); }
+#archivoConjunto { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+#capaZona { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / .06); }
+#capaZona i { position: absolute; border: 1.5px dashed var(--acento); background: color-mix(in srgb, var(--acento) 14%, transparent); pointer-events: none; }
+
+/* La página se estrecha y la vista de al lado ocupa lo que deja: así todo lo que flota
+   sobre el plano principal se recoloca solo. */
+body { position: relative; }
+.ladoDer { width: calc(100% - var(--lado)); }
+.ladoAbajo { height: calc(100% - var(--lado)); }
+#lado { position: fixed; z-index: 7; right: 0; bottom: 0; background: var(--fondo); }
+.ladoDer #lado { top: 0; width: var(--lado); }
+.ladoAbajo #lado { left: 0; height: var(--lado); }
+.ladoEntero #lado { top: 0; left: 0; width: auto; height: auto; }
+#vistaLado { position: absolute; inset: 0; }
+#lienzoLado { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#lienzoLado:focus-visible { outline: none; }
+#lienzoLado.enlace { cursor: pointer; }
+#lienzoLado.arrastrando { cursor: grabbing; }
+#divisor { position: absolute; z-index: 2; touch-action: none; outline-offset: -2px; }
+#divisor::before { content: ""; position: absolute; background: var(--linea); }
+#divisor::after { content: ""; position: absolute; border-radius: 3px; background: var(--suave); opacity: .55; }
+#divisor:hover::before, #divisor.moviendo::before { background: var(--acento); }
+#divisor:hover::after, #divisor.moviendo::after { background: var(--acento); opacity: 1; }
+.ladoDer #divisor { left: -7px; top: 0; bottom: 0; width: 14px; cursor: col-resize; }
+.ladoDer #divisor::before { left: 6px; top: 0; bottom: 0; width: 2px; }
+.ladoDer #divisor::after { left: 5px; top: calc(50% - 20px); width: 4px; height: 40px; }
+.ladoAbajo #divisor { top: -9px; left: 0; right: 0; height: 18px; cursor: row-resize; }
+.ladoAbajo #divisor::before { top: 8px; left: 0; right: 0; height: 2px; }
+.ladoAbajo #divisor::after { top: 7px; left: calc(50% - 20px); width: 40px; height: 4px; }
+.ladoEntero #divisor { display: none; }
+#cabezaLado, #pieLado { position: absolute; z-index: 1; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; }
+#cabezaLado { top: 10px; }
+#pieLado { bottom: calc(10px + env(safe-area-inset-bottom)); align-items: flex-end; }
+#lado .isla { pointer-events: auto; min-width: 0; min-height: 44px; padding: 4px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
+#lado .zoomLado { margin-left: auto; }
+#lado .ico, #tituloLado, #deLado, #zoomLado { flex: none; height: 34px; min-height: 34px; border-color: transparent; }
+#lado .ico[aria-pressed="true"] { background: var(--activo); }
+#lado button:hover:not(:disabled) { background: var(--encima); }
+#tituloLado, #deLado { flex: 0 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; }
+#tituloLado b, #deLado b { font-weight: 600; }
+#deLado b { min-width: 0; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+#deLado:disabled { opacity: 1; }
+#tituloLado span, #deLado span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--suave); }
+#zoomLado { min-width: 60px; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { #lado .ico { width: 38px; height: 38px; min-height: 38px; } #tituloLado, #deLado, #zoomLado { height: 38px; min-height: 38px; } }
+/* Con la mitad de la pantalla, la cabecera se queda con lo imprescindible (lo demás, en «⋯»). */
+.estrecho #barra .extras, .estrecho #verTiempos, .estrecho #nombre { display: none; }
+.estrecho #controles { padding-left: 4px; }
+.muyEstrecho #guardar .txt, .muyEstrecho #ancho, .muyEstrecho #entera, .muyEstrecho #menos, .muyEstrecho #mas { display: none; }
+.muyEstrecho #ayudas { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.muyEstrecho #ayudas > * { flex: none; }
+.muyEstrecho #guardar { width: 40px; padding: 0; justify-content: center; }
+
+#hallazgos { position: fixed; z-index: 20; display: flex; flex-direction: column; gap: 8px; width: 360px; max-height: min(460px, calc(100vh - 16px)); padding: 8px 10px 10px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); }
+#hallazgos .cab { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; }
+#hallazgos .cab b { font-weight: 600; }
+#hallazgos .ico { border-color: transparent; }
+#hallazgos .ico:hover { background: var(--encima); }
+#filaHallar { display: flex; gap: 6px; }
+#textoHallar { flex: 1; min-width: 0; }
+#exactoHallar[aria-pressed="true"] { background: var(--activo); }
+#cuentaHallar { margin: 0 4px; font-size: 13px; color: var(--suave); }
+#listaHallar { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+#listaHallar button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; text-align: left; border-color: transparent; }
+#listaHallar button:hover { background: var(--encima); }
+#listaHallar .txt { flex: 1; min-width: 0; display: grid; }
+#listaHallar b { font-weight: 600; }
+#listaHallar small { overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--suave); }
+#listaHallar i { flex: none; padding: 2px 8px; border-radius: 10px; font-style: normal; font-size: 12px; color: var(--acento); background: var(--activo); }
+@media (min-width: 761px) { #lateral { width: 272px; } body:has(#lateral:not([hidden])) #flotan { left: 356px; } }
+@media (max-width: 760px) {
+  #verRefs, #dividir { display: none; }
+  #lateral { width: min(300px, 85%); }
+  .ladoAbajo #lateral { position: fixed; top: 0; bottom: 0; z-index: 8; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  #hallazgos { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-height: 62vh; }
+  #tituloLado span, #menosLado, #masLado { display: none; }
+  .ladoAbajo #estado, .ladoAbajo #pista { display: none; } /* para que quede plano a la vista */
+}
+@media print { .ladoDer, .ladoAbajo { width: auto; height: auto; } }

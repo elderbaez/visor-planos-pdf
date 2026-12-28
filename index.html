@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=31">
-<script src="arranque.js?v=31"></script>
+<link rel="stylesheet" href="estilos.css?v=32">
+<script src="arranque.js?v=32"></script>
 </head>
 <body>
 <header id="barra">
@@ -22,6 +22,8 @@
       <button id="verLateral" class="ico" aria-pressed="false" aria-label="Hojas, índice y capas" title="Hojas, índice y capas (Mayús+H)" data-icono="lateral"></button>
       <button id="verPanel" class="ico" data-icono="verPanel" aria-pressed="false" title="Mediciones y observaciones (M)" aria-label="Mediciones y observaciones"></button>
       <button id="buscar" class="ico" aria-label="Buscar texto" title="Buscar texto (Ctrl+F)" data-icono="buscar"></button>
+      <button id="verRefs" class="ico" data-icono="referencias" aria-pressed="false" aria-label="Referencias entre planos" title="Referencias entre planos: toca una, o cualquier texto, para verlo al lado (Mayús+L)"></button>
+      <button id="dividir" class="ico" data-icono="dividir" aria-pressed="false" aria-label="Pantalla dividida" title="Pantalla dividida (Mayús+B)"></button>
       <i class="separa"></i>
       <div class="grupo extras">
       <button id="girar" class="ico" data-icono="girarDer" aria-label="Girar la vista" title="Girar la vista 90°, sin cambiar el PDF (G; Mayús+G al otro lado)"></button>
@@ -94,6 +96,7 @@
   <aside id="lateral" aria-label="Hojas, índice y capas" hidden>
     <div class="pestanas" role="tablist">
       <button data-pestana="hojas" role="tab" aria-selected="true">Hojas</button>
+      <button data-pestana="planos" role="tab" aria-selected="false">Planos</button>
       <button data-pestana="indice" role="tab" aria-selected="false">Índice</button>
       <button data-pestana="capas" role="tab" aria-selected="false">Capas</button>
       <button id="cerrarLateral" class="ico" aria-label="Cerrar el panel" title="Cerrar" data-icono="cerrar"></button>
@@ -105,7 +108,7 @@
     <div id="riel" hidden><div id="pulgar"></div></div>
     <dl id="tiempos" hidden></dl>
     <section id="inicio">
-      <h1>Arrastra aquí un PDF</h1>
+      <h1>Arrastra aquí un PDF, o varios</h1>
       <p>o usa el botón Abrir. El archivo se procesa en tu equipo y no se envía a ningún sitio.</p>
       <button id="instalar" hidden>Instalar como aplicación</button>
     </section>
@@ -117,6 +120,7 @@
       <span><i class="negro"></i>En los dos</span>
       <button id="dejarComparar">Dejar de comparar</button>
     </div>
+    <div id="capaZona" hidden><i hidden></i></div>
   </main>
   <aside id="panel" aria-label="Mediciones y observaciones" hidden>
     <div class="pestanas" role="tablist">
@@ -167,6 +171,41 @@
       </div>
   </div>
 </footer>
+<section id="lado" aria-label="Vista de al lado" hidden>
+  <div id="divisor" role="separator" tabindex="0" aria-label="Repartir la pantalla" title="Arrastra para repartir la pantalla (doble clic: a medias)"></div>
+  <div id="vistaLado"><canvas id="lienzoLado" tabindex="0" aria-label="Plano de al lado"></canvas></div>
+  <div id="cabezaLado">
+    <div class="isla">
+      <button id="atrasLado" class="ico" data-icono="atras" aria-label="Volver" title="Volver a lo de antes (Retroceso)" hidden></button>
+      <button id="tituloLado"></button>
+      <button id="anteriorLado" class="ico" data-icono="anterior" aria-label="Hoja anterior" title="Hoja anterior (Re Pág)"></button>
+      <button id="siguienteLado" class="ico" data-icono="siguiente" aria-label="Hoja siguiente" title="Hoja siguiente (Av Pág)"></button>
+    </div>
+    <div class="isla">
+      <button id="cambiarLado" class="ico" data-icono="cambiar" aria-label="Cambiar los lados" title="Cambiar los lados: este plano pasa a la vista principal, para medir y anotar"></button>
+      <button id="enteroLado" class="ico" data-icono="vista" aria-pressed="false" aria-label="A toda la pantalla" title="A toda la pantalla"></button>
+      <button id="cerrarLado" class="ico" data-icono="cerrar" aria-label="Cerrar la vista de al lado" title="Cerrar la vista de al lado (Esc)"></button>
+    </div>
+  </div>
+  <div id="pieLado">
+    <div id="origenLado" class="isla" hidden>
+      <button id="deLado" title="Volver a ese texto en la vista principal"></button>
+      <button id="fijarLado" class="ico" data-icono="fijar" aria-pressed="false"></button>
+      <button id="otrosLado" class="ico" data-icono="buscarTodos" aria-label="Dónde más aparece" title="Dónde más aparece ese texto"></button>
+    </div>
+    <div class="isla zoomLado">
+      <button id="menosLado" class="ico" data-icono="menos" aria-label="Alejar" title="Alejar (−)"></button>
+      <button id="zoomLado" title="Página entera o al ancho (0 y 2)">100 %</button>
+      <button id="masLado" class="ico" data-icono="mas" aria-label="Acercar" title="Acercar (+)"></button>
+    </div>
+  </div>
+</section>
+<div id="hallazgos" role="dialog" aria-labelledby="rotuloHallar" hidden>
+  <div class="cab"><b id="rotuloHallar"></b><button id="cerrarHallar" class="ico" data-icono="cerrar" aria-label="Cerrar" title="Cerrar (Esc)"></button></div>
+  <div id="filaHallar"><input id="textoHallar" type="search" autocomplete="off" spellcheck="false" placeholder="Texto, código, material…" aria-label="Texto a buscar en todos los planos"><button id="exactoHallar" aria-pressed="false" title="Solo la palabra entera">Exacto</button></div>
+  <p id="cuentaHallar" aria-live="polite"></p>
+  <ul id="listaHallar"></ul>
+</div>
 <dialog id="dlgClave">
   <form method="dialog">
     <label for="clave" id="textoClave">Este PDF pide contraseña</label>
@@ -251,10 +290,11 @@
     <div class="acciones"><span class="ayuda">Pulsa <kbd>?</kbd> para volver a verlos</span><button class="principal">Cerrar</button></div>
   </form>
 </dialog>
-<input id="archivo" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
+<input id="archivoConjunto" type="file" accept="application/pdf,.pdf" multiple tabindex="-1" aria-hidden="true">
+<input id="archivo" type="file" accept="application/pdf,.pdf" multiple tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <input id="archivoFoto" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=31"></script>
+<script type="module" src="app.js?v=32"></script>
 </body>
 </html>

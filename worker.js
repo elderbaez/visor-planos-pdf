@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js?v=31";
+import { Motor } from "./motor.js?v=32";
 
 const TROZO = 16 << 20;
 let motor = null;
@@ -106,6 +106,7 @@ async function atender(m) {
     case "escalas": return { escalas: motor.escalas(m.pagina) };
     case "buscar": return { hallados: motor.buscar(m.pagina, m.texto) };
     case "seleccion": return { sel: motor.seleccion(m.pagina, m.a, m.b) };
+    case "lineas": return motor.lineas(m.pagina, m.letras);
     case "indice": return { indice: motor.indice() };
     case "enlaces": return { enlaces: motor.enlaces(m.pagina) };
     case "capas": return { capas: motor.capas() };

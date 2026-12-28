@@ -1,6 +1,6 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=31";
-import { crearInforme, encuadre } from "./informe.js?v=31";
+import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=32";
+import { crearInforme, encuadre } from "./informe.js?v=32";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -124,6 +124,12 @@ const ICONOS = {
   imprimir: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 13.5h10V20H7z"/>',
   imagen: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8 8"/>',
   vista: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
+  referencias: '<path d="M10 14a3.8 3.8 0 0 0 5.400 0l2.800-2.800a3.820 3.820 0 0 0-5.400-5.400L11.500 7.100"/><path d="M14 10a3.800 3.800 0 0 0-5.400 0l-2.800 2.800a3.820 3.820 0 0 0 5.400 5.400l1.300-1.300"/>',
+  dividir: '<rect x="3.500" y="4.500" width="17" height="15" rx="1.500"/><path d="M12 4.500v15M15 10.500l1.700 1.500-1.700 1.500"/>',
+  cambiar: '<path d="M7.500 5L4 8.500 7.500 12M4 8.500h13M16.500 12l3.500 3.500-3.500 3.500M20 15.500H7"/>',
+  atras: '<path d="M10.500 6l-6 6 6 6M4.500 12h15"/>',
+  fijar: '<path d="M9 4h6M10 4v6l-2.500 3.500h9L14 10V4M12 13.500V20"/>',
+  buscarTodos: '<rect x="3.500" y="3.500" width="10" height="13" rx="1"/><circle cx="14.500" cy="13.500" r="4"/><path d="M17.500 16.500l3.500 3.500M6.500 7h4M6.500 10h2.500"/>',
   comparar: '<rect x="3.5" y="3.5" width="11" height="13" rx="1"/><path d="M9.5 16.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-11a1 1 0 0 0-1-1h-5"/>',
   formaRect: '<rect x="5" y="6" width="14" height="12" rx="1"/>',
   formaCirculo: '<circle cx="12" cy="12" r="7.5"/>',
@@ -2814,6 +2820,7 @@ export function crearHerramientas(v) {
 
   return {
     get activa() { return herr !== "mano"; },
+    get marcas() { return lista; }, // cambia de objeto con cada cambio
     menu: abrirMenu,
     marcarTexto, ponerFotos, original, guardar, exportarTrabajo, importarTrabajo, leerTrabajo, abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, pintarAnotaciones, refrescar, terminar,
     get herramienta() { return herr; },

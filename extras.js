@@ -57,6 +57,7 @@ export function crearExtras(v) {
     minis.length = 0;
     actual = -1;
     if (pestana === "hojas") return hojas(caja);
+    if (pestana === "planos") return v.conjunto.planos(caja);
     caja.replaceChildren(crear("p", "nada", "Cargando…"));
     if (pestana === "indice") {
       const r = await v.geo({ tipo: "indice" });
@@ -342,6 +343,10 @@ export function crearExtras(v) {
   // ---------- Menú «Más» ----------
   $("masOpciones").onclick = () => v.menu($("masOpciones"), "Más", () => [
     [lateral.hidden ? "Hojas, índice y capas" : "Ocultar hojas, índice y capas", false, () => verLateral(), true, "lateral"],
+    [v.conjunto.abierto ? "Quitar la pantalla dividida (Mayús+B)" : "Pantalla dividida (Mayús+B)", false, () => $("dividir").click(), true, "dividir"],
+    [v.conjunto.activo ? "Ocultar las referencias entre planos (Mayús+L)" : "Referencias entre planos (Mayús+L)", false, () => $("verRefs").click(), true, "referencias"],
+    ["Buscar en todos los planos (Ctrl+Mayús+F)", false, () => v.conjunto.buscarEnTodos(), true, "buscarTodos"],
+    ["Añadir PDF al conjunto…", false, () => v.conjunto.elegirMas(), true, "mas"],
     ["Girar la vista a la derecha (G)", false, () => girar(90), true, "girarDer"],
     ["Girar la vista a la izquierda (Mayús+G)", false, () => girar(-90), true, "girarIzq"],
     ["Imprimir la hoja (Ctrl+P)", false, imprimir, true, "imprimir"],
@@ -388,6 +393,7 @@ export function crearExtras(v) {
   }
 
   return {
+    verPestana(p) { if (lateral.hidden) verLateral(true); elegirPestana(p); },
     pintar, enlaceEn, seguir, abajo, mover, arriba, copiar, imprimir, girar, comparar,
     get textoActivo() { return textoActivo(); },
     estado: () => ({ sel, giro, lateral: !lateral.hidden, pestana, enlaces: [...enlaces.entries()] }),

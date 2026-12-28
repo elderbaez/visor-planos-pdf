@@ -1,7 +1,8 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=31";
-import { crearBuscador } from "./buscar.js?v=31";
-import { crearExtras } from "./extras.js?v=31";
+import { crearHerramientas } from "./herramientas.js?v=32";
+import { crearBuscador } from "./buscar.js?v=32";
+import { crearExtras } from "./extras.js?v=32";
+import { crearConjunto } from "./conjunto.js?v=32";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -23,7 +24,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=31";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=32";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -68,8 +69,8 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=31", { type: "module" });
-  const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() };
+  const w = new Worker("worker.js?v=32", { type: "module" });
+  const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() }, avisan = new WeakSet();
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
     e.espera.delete(data.id);
@@ -85,8 +86,11 @@ function crearWorker() {
     if (e.roto) return ok({ fallo: true, error: e.roto });
     m.id = siguienteId++;
     e.espera.set(m.id, ok);
+    if (m.avisa) avisan.add(ok);
     w.postMessage(m);
   });
+  /** Lo cierra; a quien lo pidió con `avisa` se le contesta, para que no espere siempre. */
+  e.cerrar = () => { w.terminate(); for (const f of e.espera.values()) if (avisan.has(f)) f({ fallo: true, soltado: true }); };
   return e;
 }
 
@@ -105,7 +109,7 @@ async function geo(m) {
   }
   if (!geometra) {
     const e = crearWorker();
-    geometra = { w: e.w, pedir: e.pedir, abierto: e.pedir({ ...peticionAbrir }) };
+    geometra = { cerrar: e.cerrar, pedir: e.pedir, abierto: e.pedir({ ...peticionAbrir, avisa: true }) };
   }
   const g = geometra, r = await g.abierto;
   if (g !== geometra) return {};
@@ -118,8 +122,7 @@ async function geo(m) {
 function cerrar() {
   sesion++;
   if ($("dlgClave").open) $("dlgClave").close("no");
-  for (const e of equipo) e.w.terminate();
-  geometra?.w.terminate();
+  const fuera = [...equipo, ...(geometra ? [geometra] : [])];
   geometra = peticionAbrir = archivoActual = disco = null;
   hojaVista = -1;
   equipo = [];
@@ -127,6 +130,7 @@ function cerrar() {
   fallidas.clear();
   comparando = false;
   doc = null;
+  for (const e of fuera) e.cerrar();
 }
 
 function olvidarMosaicos() {
@@ -243,7 +247,8 @@ async function abrirArchivo(enDisco, clave = "", mango = null) {
       repartir();
     });
   }
-  leerTamanos(s);
+  conj.principal(enDisco, clave, mango, archivo, n);
+  return leerTamanos(s);
 }
 
 /** Permiso para guardar encima (el navegador lo pregunta la primera vez). Hay que
@@ -278,6 +283,7 @@ async function guardarEncima(cola) {
     archivoActual = new File([n.slice(0, base.size)], base.name, { type: "application/pdf", lastModified: base.lastModified });
     peticionAbrir.archivo = archivoActual;
     for (const e of [...equipo, ...(geometra ? [geometra] : [])]) e.pedir({ tipo: "archivo", archivo: archivoActual });
+    conj.guardado(n);
     return "";
   } catch (e) {
     try { await w?.abort(); } catch { /* ya estaba cerrado */ }
@@ -313,11 +319,11 @@ async function leerTamanos(s, siempre = false) {
     for (let i = 0; i < r.v.length; i++) cambia ||= Math.abs(r.v[i] - doc.tam[desde * 2 + i]) > 0.01;
     if (!cambia && !siempre) continue;
     // Se conserva el punto de la página que se está mirando.
-    const p = paginaEn(cam.y), dy = cam.y - doc.y[p];
+    const p = paginaEn(cam.y), dy = cam.y - doc.y[p], puesta = paginaActual();
     doc.tam.set(r.v, desde * 2);
     maquetar();
     cam.y = doc.y[p] + dy;
-    if (desde === 0 && modo) ajustar(p); else pedirDibujo();
+    if (desde === 0 && modo) ajustar(puesta); else pedirDibujo();
   }
 }
 
@@ -339,12 +345,13 @@ function volverAlInicio() {
   document.body.classList.remove("conDoc");
   $("nombre").textContent = "";
   document.title = "Visor de planos PDF";
+  conj.vaciar();
   pedirDibujo();
 }
 
-function pedirClave(mal) {
+function pedirClave(mal, nombre = "") {
   const d = $("dlgClave");
-  $("textoClave").textContent = mal ? "Contraseña incorrecta. Prueba otra vez" : "Este PDF pide contraseña";
+  $("textoClave").textContent = mal ? "Contraseña incorrecta. Prueba otra vez" : nombre ? `«${nombre}» pide contraseña` : "Este PDF pide contraseña";
   $("clave").value = "";
   d.returnValue = "no";
   d.showModal();
@@ -410,7 +417,8 @@ function mover(dx, dy) {
   pedirDibujo();
 }
 
-function ajustar(p = paginaEn(cam.y)) {
+let encajada = { p: 0, y: NaN }; // la última hoja que se encajó, y dónde quedó la cámara
+function ajustar(p = paginaActual()) {
   if (!doc) return;
   const w = doc.tam[p * 2], h = doc.tam[p * 2 + 1];
   huecos();
@@ -419,6 +427,7 @@ function ajustar(p = paginaEn(cam.y)) {
   cam.x = -(i - d) / 2 / cam.z;
   cam.y = modo === "entera" ? doc.y[p] + h / 2 - (a - b) / 2 / cam.z : doc.y[p] + (H / 2 - a - 24) / cam.z;
   limitar();
+  encajada = { p, y: cam.y };
   clearTimeout(relojZoom);
   nitido = cam.z * dpr;
   pedirDibujo();
@@ -433,7 +442,9 @@ function irA(p) {
   pedirDibujo();
 }
 
-const paginaActual = () => paginaEn(cam.y - H / cam.z / 2 + (H / cam.z) * 0.35);
+/** Hoja que se está leyendo: la encajada, si no se ha movido desde entonces (en un teléfono
+ *  caben dos o tres planos apaisados), o la que pasa por el tercio de arriba. */
+const paginaActual = () => (cam.y === encajada.y && encajada.p < doc.n ? encajada.p : paginaEn(cam.y - H / cam.z / 2 + (H / cam.z) * 0.35));
 
 // ---------- Dibujo ----------
 
@@ -469,6 +480,7 @@ function dibujar() {
     medidas.nitido ??= performance.now() - medidas.inicio;
     if (desdeZoom !== null) { medidas.zoom = performance.now() - desdeZoom; desdeZoom = null; }
   }
+  conj.pintar(ctx);
   buscador.pintar(ctx);
   extras.pintar(ctx);
   herr.pintar(ctx);
@@ -645,13 +657,13 @@ function barraDeEstado() {
 
 function medir() {
   dpr = window.devicePixelRatio || 1;
-  const r = $("vista").getBoundingClientRect();
+  const r = $("vista").getBoundingClientRect(), p = doc ? paginaActual() : 0; // antes de cambiar de tamaño
   W = r.width; H = r.height;
   huecos();
   lienzo.width = Math.max(1, Math.round(W * dpr));
   lienzo.height = Math.max(1, Math.round(H * dpr));
   if (!doc) return dibujar();
-  if (modo) return ajustar();
+  if (modo) return ajustar(p);
   limitar();
   nitido = cam.z * dpr;
   dibujar();
@@ -720,6 +732,22 @@ const api = {
   exportarTrabajo: () => herr.exportarTrabajo(), importarTrabajo: () => herr.importarTrabajo(),
   reabrir: () => disco?.reabrir(),
   menu: (...a) => herr.menu(...a),
+  crearWorker, modulo, pedirClave, abrirArchivo, tableta: TABLETA, movil: MOVIL,
+  original: (f) => herr.original(f),
+  get marcas() { return herr.marcas; },
+  get ruedaAmplia() { return ruedaAmplia; },
+  get conjunto() { return conj; },
+  verPestana: (p) => extras.verPestana(p),
+  encajar(p, m) { modo = m; ajustar(p); },
+  /** Las anotaciones de la hoja `p` en otro lienzo, con su propia cámara (el centro, en puntos de la hoja). */
+  anotacionesEn(g, donde, p, c, escala) {
+    if (!doc || p >= doc.n) return;
+    const antes = { cam, dpr, tela };
+    cam = { x: c.x - doc.tam[p * 2] / 2, y: doc.y[p] + c.y, z: c.z };
+    dpr = escala;
+    tela = donde;
+    try { herr.pintarAnotaciones(g, p); } finally { ({ cam, dpr, tela } = antes); }
+  },
   marcarTexto: (t) => herr.marcarTexto(t),
   caja: (p) => Array.from(doc.cajas.subarray(p * 5, p * 5 + 4)),
   /** Después de girar: lee los tamaños nuevos y encaja la hoja que se veía. */
@@ -744,6 +772,7 @@ const api = {
 const herr = crearHerramientas(api);
 const buscador = crearBuscador(api);
 const extras = crearExtras(api);
+const conj = crearConjunto(api);
 
 // Botón "Mostrar grosor de línea", como en CAD: apagado, todo se pinta con el trazo mínimo.
 function verFinas(si) {
@@ -761,14 +790,21 @@ new ResizeObserver(medir).observe($("vista"));
 // En Edge y Chrome, con su propio selector: así se puede guardar en el mismo archivo.
 async function elegir() {
   if (!window.showOpenFilePicker) return $("archivo").click();
-  let m;
+  let M;
   try {
-    [m] = await showOpenFilePicker({ id: "planos", types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] });
+    M = await showOpenFilePicker({ id: "planos", multiple: true, types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] });
   } catch (e) {
     if (e.name !== "AbortError") $("archivo").click(); // no lo permite la empresa: como siempre
     return;
   }
-  abrirArchivo(await m.getFile(), "", m);
+  abrirVarios(await Promise.all(M.map((m) => m.getFile())), M);
+}
+/** El primero (por nombre) se abre; los demás quedan en el mismo conjunto de planos. */
+async function abrirVarios(archivos, mangos = []) {
+  const L = archivos.map((f, i) => [f, mangos[i] ?? null]).sort((a, b) => a[0].name.localeCompare(b[0].name, "es", { numeric: true }));
+  if (!L.length) return;
+  await abrirArchivo(L[0][0], "", L[0][1]);
+  if (doc && L.length > 1) conj.anadir(L.slice(1).map((x) => x[0]), L.slice(1).map((x) => x[1]));
 }
 
 // ---------- Aplicación instalada ----------
@@ -778,7 +814,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 if ("launchQueue" in window) {
   launchQueue.setConsumer(async ({ files }) => {
     if (!files?.length) return;
-    abrirArchivo(await files[0].getFile(), "", files[0]);
+    abrirVarios(await Promise.all(files.map((f) => f.getFile())), files);
   });
 }
 let instalacion = null;
@@ -793,7 +829,7 @@ async function instalar() {
 }
 $("instalar").onclick = instalar;
 $("abrir").onclick = elegir;
-$("archivo").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) abrirArchivo(f); };
+$("archivo").onchange = (e) => { const F = [...e.target.files]; e.target.value = ""; abrirVarios(F); };
 addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("soltar"); });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("soltar"); });
 addEventListener("drop", (e) => {
@@ -807,8 +843,8 @@ addEventListener("drop", (e) => {
   if (doc && f.length && f.every((x) => /^image\//.test(x.type))) herr.ponerFotos(f);
   else if (f[0]) {
     // (hay que pedirlo dentro del suceso: después, lo soltado ya no está)
-    const m = [...e.dataTransfer.items].find((x) => x.kind === "file")?.getAsFileSystemHandle?.();
-    Promise.resolve(m).catch(() => null).then((m) => abrirArchivo(f[0], "", m?.kind === "file" ? m : null));
+    const alConjunto = doc && e.target.closest?.("#lado, #lateral"), M = [...e.dataTransfer.items].filter((x) => x.kind === "file").map((x) => Promise.resolve(x.getAsFileSystemHandle?.()).catch(() => null));
+    Promise.all(M).then((M) => { const m = f.map((_, i) => (M.length === f.length && M[i]?.kind === "file" ? M[i] : null)); if (alConjunto) conj.anadir(f, m); else abrirVarios(f, m); });
   }
 });
 
@@ -850,7 +886,7 @@ addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passi
 // o la barra espaciadora: siempre mover y ampliar.
 const dedos = new Map();
 let conHerr = null, espacio = false; // puntero que está usando la herramienta
-let conExtra = null, enlace = null, desde = null; // seleccionando texto / tocando un enlace
+let conExtra = null, enlace = null, desde = null, toque = null; // seleccionando texto / tocando un enlace
 const soltarHerr = () => { if (conHerr !== null) { conHerr = null; herr.cancelarGesto(); } };
 lienzo.addEventListener("pointerdown", (e) => {
   if (!doc || (e.pointerType === "mouse" && e.button > 1)) return;
@@ -860,6 +896,7 @@ lienzo.addEventListener("pointerdown", (e) => {
   dedos.set(e.pointerId, [e.offsetX, e.offsetY]);
   desde = [e.offsetX, e.offsetY];
   enlace = dedos.size === 1 && e.button === 0 && !herr.activa ? extras.enlaceEn(e.offsetX, e.offsetY) : null;
+  toque = dedos.size === 1 && e.button === 0 && !espacio && !e.shiftKey && !herr.activa ? conj.en(e.offsetX, e.offsetY) : null;
   if (dedos.size > 1) { soltarHerr(); conExtra = null; }
   else if (e.button === 0 && !espacio && extras.abajo(e)) { conExtra = e.pointerId; return; }
   else if (e.button === 0 && !espacio && herr.abajo(e)) { conHerr = e.pointerId; return; }
@@ -868,7 +905,7 @@ lienzo.addEventListener("pointerdown", (e) => {
 lienzo.addEventListener("pointermove", (e) => {
   const antes = dedos.get(e.pointerId);
   if (conExtra === e.pointerId) return extras.mover(e);
-  if (!antes && doc) lienzo.classList.toggle("enlace", !herr.activa && !extras.textoActivo && !!extras.enlaceEn(e.offsetX, e.offsetY));
+  if (!antes && doc) lienzo.classList.toggle("enlace", !herr.activa && !extras.textoActivo && (!!extras.enlaceEn(e.offsetX, e.offsetY) || !!conj.en(e.offsetX, e.offsetY)));
   if (doc && (conHerr === e.pointerId || !antes)) herr.mover(e);
   if (!antes) return;
   const ahora = [e.offsetX, e.offsetY];
@@ -884,20 +921,24 @@ lienzo.addEventListener("pointermove", (e) => {
 lienzo.addEventListener("pointerup", (e) => {
   dedos.delete(e.pointerId);
   if (conExtra === e.pointerId) { conExtra = null; extras.arriba(e); }
-  if (enlace && desde && Math.hypot(e.offsetX - desde[0], e.offsetY - desde[1]) < 6) extras.seguir(enlace);
-  enlace = null;
+  if (desde && Math.hypot(e.offsetX - desde[0], e.offsetY - desde[1]) < 6) {
+    // Con las referencias encendidas, los enlaces a otra hoja también se ven al lado.
+    if (enlace) { if (conj.activo && enlace.hoja != null) conj.alLado(enlace.hoja, e.pointerType !== "mouse"); else extras.seguir(enlace); }
+    else if (toque && conHerr !== e.pointerId) conj.tocar(toque, e.clientX, e.clientY, e.pointerType !== "mouse");
+  }
+  enlace = toque = null;
   if (conHerr === e.pointerId) { conHerr = null; herr.arriba(e); }
   if (!dedos.size) lienzo.classList.remove("arrastrando");
 });
 lienzo.addEventListener("pointercancel", (e) => {
   dedos.delete(e.pointerId);
   if (conExtra === e.pointerId) conExtra = null;
-  enlace = null;
+  enlace = toque = null;
   if (conHerr === e.pointerId) soltarHerr();
   if (!dedos.size) lienzo.classList.remove("arrastrando");
 });
 lienzo.addEventListener("pointerleave", () => herr.salir());
-lienzo.addEventListener("dblclick", (e) => { if (doc && !herr.dobleClic(e.offsetX, e.offsetY)) zoomEn(cam.z * 2, e.offsetX, e.offsetY); });
+lienzo.addEventListener("dblclick", (e) => { if (doc && !herr.dobleClic(e.offsetX, e.offsetY) && !conj.en(e.offsetX, e.offsetY)) zoomEn(cam.z * 2, e.offsetX, e.offsetY); });
 lienzo.addEventListener("contextmenu", (e) => { e.preventDefault(); if (doc && e.pointerType !== "touch") herr.terminar(); });
 // Safari ampliaría la página entera al pellizcar. Con los dedos en la pantalla el
 // zoom lo llevan los punteros (arriba); el pellizco del trackpad (Magic Keyboard en
@@ -975,6 +1016,7 @@ $("pagina").addEventListener("keydown", (e) => {
 addEventListener("keydown", (e) => {
   const c = e.ctrlKey || e.metaKey;
   if (c && e.key.toLowerCase() === "o") { e.preventDefault(); return elegir(); }
+  if (c && e.shiftKey && e.key.toLowerCase() === "f" && doc) { e.preventDefault(); return conj.buscarEnTodos(); }
   if (c && e.key.toLowerCase() === "f" && doc) { e.preventDefault(); return buscador.abrir(); }
   if (c && e.key.toLowerCase() === "c" && doc && extras.copiar()) { e.preventDefault(); return; }
   if (c && e.key.toLowerCase() === "p" && doc) { e.preventDefault(); return extras.imprimir(); }
@@ -1005,7 +1047,7 @@ addEventListener("keyup", (e) => { if (e.key === " ") espacio = false; });
 const ATAJOS = {
   g: "girar", w: "grosores", m: "verPanel",
   "⇧h": "verLateral", "⇧i": "guardarImagen", "⇧v": "comparar", "⇧e": "escala", "⇧w": "anotFinas",
-  "⇧r": "rueda", "⇧z": "lupa", "⇧c": "cotas", "⇧d": "desfase",
+  "⇧r": "rueda", "⇧l": "verRefs", "⇧b": "dividir", "⇧z": "lupa", "⇧c": "cotas", "⇧d": "desfase",
 };
 function atajo(e) {
   const c = e.ctrlKey || e.metaKey;
@@ -1026,6 +1068,7 @@ function verAtajos() {
   const grupos = [
     ["Archivo", [["Abrir un PDF", "Ctrl+O"], ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Guardar una copia", "Ctrl+Mayús+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
     ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
+    ["Conjunto de planos", [["Referencias entre planos", "Mayús+L"], ["Pantalla dividida", "Mayús+B"], ["Buscar en todos los planos", "Ctrl+Mayús+F"], ["En la vista de al lado: volver", "Retroceso"], ["Hoja anterior / siguiente", "Re Pág / Av Pág"], ["Cerrarla", "Esc"]]],
     ["Herramientas", herr.atajos()],
     ["Al dibujar", [["Terminar", "Intro"], ["Cancelar o soltar", "Esc"], ["Quitar el último punto", "Retroceso / U"], ["Cerrar la figura", "C"], ["Lado curvo (áreas, recorridos y polilíneas)", "Q"], ["Medida escrita", "3,5 · 3,5<45 · 4x3"], ["Solo horizontal o vertical (mantener)", "Mayús"], ["Sin imán (mantener)", "Alt"], ["Medidas de cada tramo", "Mayús+C"], ["Cota desplazada", "Mayús+D"], ["Deshacer / rehacer", "Ctrl+Z / Ctrl+Y"], ["Borrar lo seleccionado", "Supr"], ["Editar el texto seleccionado", "Intro"]]],
     ["Seleccionar y copiar", [["Añadir o quitar de la selección", "Mayús+Clic"], ["Seleccionar con un recuadro", "Mayús+Arrastrar"], ["Seleccionar toda la hoja", "Ctrl+A"], ["Copiar / cortar / pegar", "Ctrl+C / Ctrl+X / Ctrl+V"], ["Duplicar", "Ctrl+D"], ["Pegar una foto copiada", "Ctrl+V"], ["Observaciones, o comentar lo elegido", "Mayús+O"]]],

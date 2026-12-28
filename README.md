@@ -9,6 +9,17 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Hojas, índice y capas** en un panel lateral: miniaturas de todas las hojas, el índice (marcadores) del PDF y sus
   capas de CAD para encenderlas o apagarlas.
 - **Enlaces** del PDF que se pueden pulsar (a otra hoja o a una web, que pregunta antes de abrirse).
+- **Conjuntos de planos**: se abren varios PDF a la vez (o se añaden en «Planos», en el panel lateral). El visor lee el
+  código y el título de cada hoja en su cajetín, y las lista por PDF con un filtro. Si alguno no acierta, se corrige con
+  el lápiz o se señala con un recuadro dónde está el código, y se lee ahí en todas las hojas.
+- **Referencias entre planos** (`Mayús+L`): «VER A-301», «3/A-501» o una burbuja de detalle quedan recuadradas; al
+  tocarlas, la hoja a la que mandan se abre al lado, en el detalle que dicen. A trazos, las que mandan a una hoja que no
+  está. Tocar cualquier otro texto (un ambiente, una columna) enseña en qué hojas sale, con su título primero, y se
+  puede dejar enlazado con la chincheta. `Ctrl+Mayús+F` busca en todos los planos. Los planos escaneados, o con las
+  letras convertidas en dibujo, no tienen texto que leer.
+- **Pantalla dividida** (`Mayús+B`): dos planos con su propio zoom, uno al lado del otro (o encima, en vertical y en el
+  teléfono). Dentro también se siguen referencias, con un botón para volver; «Cambiar los lados» pasa ese plano a la
+  vista principal para medir y anotar.
 - **Seleccionar y copiar texto**: herramienta debajo de la flecha (tecla S), y Ctrl+C.
 - Con su icono en la cabecera (en el PC) y en el menú «⋯»: **girar la vista** 90° (sin tocar el PDF), **imprimir la hoja** (Ctrl+P), **guardar la hoja o lo que se
   ve como imagen** PNG, y **comparar con otra revisión** del plano: lo que solo está en este PDF sale en rojo, lo que
