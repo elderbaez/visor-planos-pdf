@@ -1,6 +1,6 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=39";
-import { crearInforme, encuadre } from "./informe.js?v=39";
+import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=40";
+import { crearInforme, encuadre } from "./informe.js?v=40";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -101,6 +101,7 @@ const ICONOS = {
   sacar: '<path d="M8 9.500H6v10h12v-10h-2M12 14.500V3.500M8.500 7L12 3.500 15.500 7"/>',
   meter: '<path d="M8 9.500H6v10h12v-10h-2M12 3.500v11M8.500 11l3.500 3.500 3.500-3.500"/>',
   guardar: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 16.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-2.5"/>',
+  rapido: '<circle cx="12" cy="12" r="1.4"/><path d="M8.5 6.5L12 3l3.5 3.5M8.5 17.5L12 21l3.5-3.5M6.5 8.5L3 12l3.5 3.5M17.5 8.5L21 12l-3.5 3.5"/>',
   carpeta: '<path d="M3.5 10v8A1.5 1.5 0 0 0 5 19.5h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5h-5.5L8.7 8.5H5A1.5 1.5 0 0 0 3.5 10z"/><path d="M7 5.5A1.5 1.5 0 0 1 8.3 4.5h3.4l1.8 2H19A1.5 1.5 0 0 1 20.5 8v6a1.5 1.5 0 0 1-.6 1.2"/>',
   lateral: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/>',
   anterior: '<path d="M14.5 6l-6 6 6 6"/>',
@@ -208,7 +209,9 @@ export function crearHerramientas(v) {
 
   // Lo que se podía deshacer en cada plano: con varios abiertos se va y se vuelve entre ellos.
   const historias = new Map();
-  function abrir(archivo) {
+  /** `corrido`: se llega desplazándose desde otro plano, así que la herramienta se queda puesta. */
+  function abrir(archivo, corrido = false) {
+    ajenas.clear();
     if (clave) historias.set(clave, { lista, pasado, futuro });
     clave = archivo.claveDoc ?? `doc:${archivo.name}:${archivo.size}`;
     const g = leer(clave, null);
@@ -225,9 +228,18 @@ export function crearHerramientas(v) {
     pidiendo.clear();
     detectando = new Map();
     id = lista.reduce((m, a) => Math.max(m, a.id), 0) + 1;
-    elegir("mano");
-    if (lista.length && !h) v.avisar(`Recuperadas ${lista.length} anotaciones de la última vez.`, 4000);
+    if (corrido) refrescar(); else elegir("mano");
+    if (lista.length && !h && !corrido) v.avisar(`Recuperadas ${lista.length} anotaciones de la última vez.`, 4000);
     if (enEspera) { const t = enEspera; enEspera = null; recibir(t); } // el trabajo que se importó antes de abrir el plano
+  }
+
+  /** Las anotaciones de otro plano, por su clave. */
+  const ajenas = new Map();
+  function listaDe(k) {
+    if (!k) return null;
+    if (historias.has(k)) return historias.get(k).lista;
+    if (!ajenas.has(k)) ajenas.set(k, leer(k, null)?.lista ?? null);
+    return ajenas.get(k);
   }
 
   // PDF guardados encima: con su tamaño y la huella de lo añadido se reconocen al volver a
@@ -1519,9 +1531,11 @@ export function crearHerramientas(v) {
 
   /** Solo las anotaciones, con su grosor y letra de verdad (para imprimir o
    *  guardar la hoja como imagen; las lupas de detalle quedan con su marco). */
-  function pintarAnotaciones(ctx, pag) {
+  function pintarAnotaciones(ctx, pag, otras = null) {
+    const mias = lista;
     imprimiendo = true;
-    try { for (const o of lista) if (o.pag === pag) pintarUna(ctx, o, numeros().get(o.id), false); } finally { imprimiendo = false; }
+    if (otras) lista = otras; // las de otro plano
+    try { for (const o of lista) if (o.pag === pag) pintarUna(ctx, o, numeros().get(o.id), false); } finally { imprimiendo = false; lista = mias; }
   }
 
   function pintarTodas(ctx) {
@@ -1916,13 +1930,13 @@ export function crearHerramientas(v) {
 
   /** Ctrl+S: en el mismo archivo si el navegador lo permite; si no (o con `copia`), se descarga una copia. */
   let guardando = false;
-  async function guardar(copia = false) {
+  const guardar = v.atar(async (copia = false) => {
     if (!v.doc || guardando) return;
     if (curso) terminar();
     if (!lista.length && (copia || !v.conMarcas)) return v.avisar("Todavía no hay anotaciones que guardar.", 4000);
     guardando = true;
     try { await guardarYa(copia); } finally { guardando = false; }
-  }
+  });
   async function guardarYa(copia) {
     const doc = v.doc, k = clave;
     let encima = !copia && v.encima, porque = "";
@@ -2105,7 +2119,7 @@ export function crearHerramientas(v) {
     return L;
   }
 
-  async function exportarTrabajo() {
+  const exportarTrabajo = v.atar(async () => {
     if (!v.doc) return;
     if (edicion) confirmarNota();
     if (curso) terminar();
@@ -2133,7 +2147,7 @@ export function crearHerramientas(v) {
     }
     descargar(blob, sufijo);
     v.avisar(`Archivo descargado: ${hecho} En el otro equipo, abre el plano y elige «Importar trabajo de otro equipo».`, 9000);
-  }
+  });
 
   function importarTrabajo() {
     const e = document.createElement("input");
@@ -2187,7 +2201,7 @@ export function crearHerramientas(v) {
   }
 
   /** Pone en el plano abierto el trabajo `t` traído de otro equipo. */
-  async function recibir(t) {
+  const recibir = v.atar(async (t) => {
     const doc = v.doc, archivo = v.archivo, { plano } = t;
     // (lo que no se pueda dibujar tampoco entra: dejaría el plano sin pintar)
     const cabe = (a) => { try { contornos(a); return a.pag < doc.n; } catch { return false; } };
@@ -2240,7 +2254,7 @@ export function crearHerramientas(v) {
     poner(junta);
     id = junta.length + 1;
     v.avisar(dicho, dura);
-  }
+  });
 
   const cifra = (x, u) => (u === "ud" ? String(x) : numero(x, u));
 
@@ -2308,7 +2322,7 @@ export function crearHerramientas(v) {
     $("dlgInforme").showModal();
   }
 
-  async function hacerInforme({ titulo, autor, incluye }) {
+  const hacerInforme = v.atar(async ({ titulo, autor, incluye }) => {
     const doc = v.doc, l = observaciones().map((a, i) => ({ a, n: i + 1 })).filter(({ a }) => incluye === "todas" || estadoDe(a) === incluye);
     if (!l.length) return v.avisar(incluye === "resuelto" ? "No hay observaciones resueltas." : "No hay observaciones pendientes.", 4000);
     const obs = [];
@@ -2336,7 +2350,7 @@ export function crearHerramientas(v) {
       console.warn("Informe:", e);
       v.avisar("No se pudo hacer el informe: " + e.message, 6000);
     } finally { $("informe").disabled = false; }
-  }
+  });
 
   // Cada fila se reaprovecha: así no se pierde el foco ni el clic mientras se escribe.
   const filasObs = new Map();
@@ -2834,6 +2848,9 @@ export function crearHerramientas(v) {
 
   return {
     get activa() { return herr !== "mano"; },
+    /** A medio dibujar, mover o escribir. */
+    get ocupada() { return !!(curso || gesto || edicion); },
+    listaDe,
     get marcas() { return lista; }, // cambia de objeto con cada cambio
     menu: abrirMenu,
     marcarTexto, ponerFotos, original, guardar, exportarTrabajo, importarTrabajo, leerTrabajo, abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, pintarAnotaciones, refrescar, terminar,

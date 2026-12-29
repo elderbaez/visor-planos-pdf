@@ -13,6 +13,11 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   lista «Planos» los agrupa por carpeta. Los repetidos se cargan una sola vez y, si hay más de 200, pregunta antes.
 - **Soltar planos con otros abiertos**: pregunta si añadirlos al conjunto o reemplazarlo. Sobre la lista «Planos» se
   añaden directamente.
+- **De corrido**: con varios documentos abiertos, al acabar uno sigue el siguiente, en el orden de la lista. Una divisoria
+  con su nombre los separa, y una franja con el nombre de la carpeta avisa de que empieza otra. El que queda en el centro
+  pasa a ser el abierto, sin cortes: se puede medir, anotar o guardar en él. Se apaga en el menú del zoom.
+- **Desplazamiento rápido**: clic del botón central y mover el ratón; cuanto más lejos del punto, más deprisa. Se para con
+  otro clic o con Esc. Arrastrando con ese botón se mueve la hoja, como siempre.
 - **Conjuntos de planos**: se abren varios PDF a la vez (o se añaden en «Planos», en el panel lateral). El visor lee el
   código y el título de cada hoja en su cajetín, y las lista por PDF con un filtro. Si alguno no acierta, se corrige con
   el lápiz o se señala con un recuadro dónde está el código, y se lee ahí en todas las hojas.

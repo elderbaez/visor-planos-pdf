@@ -94,12 +94,12 @@ export function crearExtras(v) {
     }
   }
 
-  async function aplicarCapas(l) {
+  const aplicarCapas = v.atar(async (l) => {
     v.avisar("Aplicando las capas…");
     await v.ajustarMotores({ capas: l.map(({ num, gen, visible }) => ({ num, gen, visible })) });
     v.avisar();
     rellenar(true);
-  }
+  });
 
   function hojas(caja) {
     const n = v.doc.n, mostrar = new Set();
@@ -259,14 +259,14 @@ export function crearExtras(v) {
 
   // ---------- Girar la vista ----------
   let giro = 0;
-  async function girar(k) {
+  const girar = v.atar(async (k) => {
     if (!v.doc) return;
     giro = (giro + k + 360) % 360;
     v.avisar("Girando…");
     await v.ajustarMotores({ giro });
     await v.rehacerHojas();
     v.avisar(giro ? `Vista girada ${giro}°` : "Vista sin girar", 1500);
-  }
+  });
 
   // ---------- Imprimir y guardar como imagen ----------
   async function hojaComoLienzo() {
@@ -277,7 +277,7 @@ export function crearExtras(v) {
     } finally { v.avisar(); }
   }
 
-  async function imprimir() {
+  const imprimir = v.atar(async () => {
     if (!v.doc) return;
     let r;
     try { r = await hojaComoLienzo(); } catch (e) { return v.avisar("No se pudo preparar la hoja: " + e.message, 6000); }
@@ -291,15 +291,15 @@ export function crearExtras(v) {
     const fuera = () => { URL.revokeObjectURL(img.src); img.remove(); removeEventListener("afterprint", fuera); };
     addEventListener("afterprint", fuera);
     print();
-  }
+  });
 
-  async function guardarHoja() {
+  const guardarHoja = v.atar(async () => {
     if (!v.doc) return;
     try {
       const r = await hojaComoLienzo();
       descargar(await comoBlob(r.c, "image/png"), `${base(v.nombre)} - hoja ${r.p + 1}.png`);
     } catch (e) { v.avisar("No se pudo guardar la imagen: " + e.message, 6000); }
-  }
+  });
 
   async function guardarVista() {
     if (!v.doc) return;
@@ -307,7 +307,7 @@ export function crearExtras(v) {
   }
 
   // ---------- Comparar con otro PDF ----------
-  async function comparar(archivo) {
+  const comparar = v.atar(async (archivo) => {
     if (!v.doc || !archivo) return;
     const p = v.peticion;
     v.avisar(`Abriendo ${archivo.name} para comparar…`);
@@ -323,7 +323,7 @@ export function crearExtras(v) {
     v.avisar();
     leyenda();
     if (r[0].paginas !== v.doc.n) v.avisar(`Ojo: este PDF tiene ${v.doc.n} hojas y el otro ${r[0].paginas}. Se compara cada hoja con la del mismo número.`, 7000);
-  }
+  });
 
   async function dejarDeComparar() {
     v.comparando = false;
@@ -380,7 +380,7 @@ export function crearExtras(v) {
     if (docDe !== v.doc && !lateral.hidden) rellenar();
     if (vistaDe !== v.vista && !lateral.hidden && pestana === "hojas") rellenar();
     if (sel && !textoActivo() && !arrastre) quitarSeleccion(); // se ha cambiado de herramienta
-    if (v.doc !== enlacesDe) { sel = null; giro = 0; $("copiar").hidden = true; $("leyenda").hidden = true; } // otro PDF
+    if (v.doc !== enlacesDe) { sel = null; giro = v.peticion?.giro ?? 0; $("copiar").hidden = true; $("leyenda").hidden = true; } // otro PDF
     pedirEnlaces();
     marcarActual();
     if (!sel?.cajas.length) return;

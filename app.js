@@ -1,9 +1,11 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=39";
-import { crearBuscador } from "./buscar.js?v=39";
-import { crearExtras } from "./extras.js?v=39";
-import { crearConjunto } from "./conjunto.js?v=39";
-import { deCarpetas, deLista, esPdf, ordenar } from "./carpetas.js?v=39";
+import { crearHerramientas } from "./herramientas.js?v=40";
+import { crearBuscador } from "./buscar.js?v=40";
+import { crearExtras } from "./extras.js?v=40";
+import { crearConjunto } from "./conjunto.js?v=40";
+import { deCarpetas, deLista, esPdf, ordenar } from "./carpetas.js?v=40";
+import { crearSeguido } from "./seguido.js?v=40";
+import { empezar as empezarRapido } from "./rapido.js?v=40";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -25,7 +27,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=39";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=40";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -70,7 +72,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=39", { type: "module" });
+  const w = new Worker("worker.js?v=40", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() }, avisan = new WeakSet();
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -121,6 +123,7 @@ async function geo(m) {
 }
 
 function cerrar() {
+  conj.recordar();
   sesion++;
   if ($("dlgClave").open) $("dlgClave").close("no");
   const fuera = [...equipo, ...(geometra ? [geometra] : [])];
@@ -186,9 +189,12 @@ async function pintarHojaEntera(p, s, paso) {
   return c;
 }
 
+// maxMpx: una foto aérea de 80 Mpx se queda en unos 20 (lo que da su reducción a la mitad).
+const peticionDe = (mod, archivo, clave, { giro, capas } = {}) => ({ tipo: "abrir", modulo: mod, archivo, clave, maxMB: MOVIL ? 64 : TABLETA ? 96 : 384, maxMpx: MOVIL ? 12 : TABLETA ? 24 : 40, textoJunto: MOVIL, ...(giro ? { giro } : null), ...(capas ? { capas } : null) });
+
 /** `mango`: el archivo en el disco (FileSystemFileHandle), si el navegador lo da: permite guardar encima.
- *  `desde`, al cambiar de plano dentro del conjunto: { p, bmp, modo }, la hoja, una imagen suya
- *  que enseñar mientras se pinta y cómo encajarla. */
+ *  `desde`, al cambiar de plano dentro del conjunto: { p, bmp, modo, giro, capas }, la hoja, una imagen suya
+ *  que enseñar mientras se pinta, cómo encajarla y cómo se dejó la vista. */
 async function abrirArchivo(enDisco, clave = "", mango = null, desde = null) {
   cerrar();
   const s = sesion;
@@ -207,8 +213,7 @@ async function abrirArchivo(enDisco, clave = "", mango = null, desde = null) {
   if (s !== sesion) return;
   const jefe = crearWorker();
   equipo = [jefe];
-  // maxMpx: una foto aérea de 80 Mpx se queda en unos 20 (lo que da su reducción a la mitad).
-  const peticion = { tipo: "abrir", modulo: mod, archivo, clave, maxMB: MOVIL ? 64 : TABLETA ? 96 : 384, maxMpx: MOVIL ? 12 : TABLETA ? 24 : 40, textoJunto: MOVIL };
+  const peticion = peticionDe(mod, archivo, clave, desde ?? {});
   const r = await jefe.pedir({ ...peticion });
   if (s !== sesion) return;
   if (r.estado === 1) {
@@ -223,40 +228,137 @@ async function abrirArchivo(enDisco, clave = "", mango = null, desde = null) {
     return avisar("No se pudo abrir este PDF. " + (r.error || ""), 8000);
   }
   avisar();
+  montar({ jefe, r, peticion, archivo, enDisco, clave, mango, desde });
+  return leerTamanos(s);
+}
+
+/** Lo que ha abierto `jefe` pasa a la vista principal. Con `desde.sigue` se llega desplazándose
+ *  desde el plano de al lado: { cam, tam, cajas, trozos }, y nada se mueve en la pantalla. */
+function montar({ jefe, r, peticion, archivo, enDisco, clave, mango, desde }) {
+  const s = sesion, sigue = desde?.sigue;
+  equipo = [jefe];
   medidas.abrir = performance.now() - medidas.inicio;
   jefe.listo = true;
   const n = r.paginas, tam = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) tam.set(r.primera ?? [612, 792], i * 2);
   const cajas = new Float64Array(n * 5);
   for (let i = 0; i < n; i++) cajas.set(r.caja ?? [0, 0, 612, 792, 0], i * 5);
-  doc = { n, tam, cajas };
+  if (sigue) { tam.set(sigue.tam); cajas.set(sigue.cajas); }
+  doc = { n, tam, cajas, medido: !!sigue };
   archivoActual = archivo;
   disco = { mango: mango?.createWritable ? mango : null, tam: enDisco.size, fecha: enDisco.lastModified, reabrir: () => abrirArchivo(enDisco, clave, mango) };
   peticionAbrir = peticion;
   maquetar();
   for (const id of ["controles", "accesos", "riel", "opciones", "herramientas", "estado"]) $(id).hidden = false;
   document.body.classList.add("conDoc");
-  herr.abrir(archivo);
+  herr.abrir(archivo, !!sigue);
   $("total").textContent = "/ " + n.toLocaleString("es");
-  modo = desde ? desde.modo || "entera" : "ancho";
+  modo = sigue ? desde.modo : desde ? desde.modo || "entera" : "ancho";
+  encajada = { p: 0, y: NaN };
+  retenida = NaN;
   const p0 = desde && desde.p < n ? desde.p : 0;
   // (sin «finas», para que la vista previa de verdad se pida igual)
   if (desde?.bmp) previas.set(p0, { bmp: desde.bmp });
-  ajustar(p0);
+  if (sigue) {
+    // Lo que ya estaba pintado sirve hasta que lleguen los mosaicos (con otro zoom, aunque sea por nada: así van debajo).
+    sigue.trozos.forEach(([p, m], i) => { if (p < n) mosaicos.set(`sigue${i}`, { ...m, pagina: p, z: m.z * (1 + 1e-9) }); });
+    cam = sigue.cam;
+    if (sigue.fija) retenida = cam.y;
+  }
   // El resto de copias se abre mientras la primera ya está pintando.
   // (con otro plano al lado, se le deja algo del procesador)
   const total = Math.max(1, cuantosWorkers(archivo.size) - (desde && conj.abierto ? 2 : 0));
-  for (let i = 1; i < total; i++) {
-    const e = crearWorker();
-    equipo.push(e);
-    e.pedir({ ...peticion }).then((r) => {
-      if (s !== sesion) return;
-      e.listo = r.estado === 0;
-      repartir();
-    });
-  }
+  // (llegando de corrido, solo si uno se queda en él: pasando de largo no compensa, y daría tirones)
+  const refuerzos = () => {
+    if (s !== sesion) return;
+    for (let i = 1; i < total; i++) {
+      const e = crearWorker();
+      equipo.push(e);
+      e.pedir({ ...peticionAbrir }).then((r) => {
+        if (s !== sesion) return;
+        e.listo = r.estado === 0;
+        repartir();
+      });
+    }
+  };
+  if (sigue) setTimeout(refuerzos, 600); else refuerzos();
   conj.principal(enDisco, clave, mango, archivo, n);
-  return leerTamanos(s);
+  if (!sigue) ajustar(p0); // (cuando ya se sabe qué planos tiene al lado)
+  pedirDibujo();
+}
+
+// ---------- De corrido al plano de al lado ----------
+
+let atado = 0; // cosas a medias que necesitan que siga abierto este plano: guardar, imprimir, el informe…
+const atar = (f) => async (...a) => { atado++; try { return await f(...a); } finally { atado--; } };
+let relevo = null, retenida = NaN; // el plano que se está abriendo así; y la altura de la cámara en la que no hay que cambiar
+/** Abre `d`, que ya se ve al lado del plano abierto, sin que se note: solo cuando está listo ocupa su sitio.
+ *  `fija`: aunque no sea el que está en el centro; `hoja`: además, va a esa hoja. */
+async function relevar(d, { fija = false, hoja = null } = {}) {
+  if (relevo?.d === d && !fija && hoja === null) return;
+  const yo = relevo = { d }, s = sesion, sirve = () => relevo === yo && s === sesion && doc && !atado && !document.querySelector("dialog[open]") && !herr.ocupada && conHerr === null && conExtra === null && !(buscador.ocupado && !fija && hoja === null);
+  if (!sirve()) { if (relevo === yo) relevo = null; return; }
+  let jefe = null;
+  try {
+    const t0 = performance.now(), archivo = await herr.original(d.archivo), mod = await modulo;
+    if (!sirve()) return;
+    if (MOVIL) conj.soltarMotor(d); // no hay memoria para tres copias
+    const peticion = peticionDe(mod, archivo, d.pase, d);
+    const e = jefe = crearWorker(), r = await e.pedir({ ...peticion });
+    if (r.estado !== 0 || !r.paginas) { d.sinRelevo = true; return; }
+    const tam = new Float32Array(r.paginas * 2), cajas = new Float64Array(r.paginas * 5);
+    for (let i = 0; i < r.paginas; i += 1000) {
+      const m = await e.pedir({ tipo: "tamanos", desde: i, n: Math.min(1000, r.paginas - i) });
+      if (!m.v) return;
+      tam.set(m.v, i * 2); cajas.set(m.cajas, i * 5);
+    }
+    // Mientras se abría se puede haber seguido de largo.
+    if (!sirve() || (!fija && hoja === null && leido()?.d !== d)) return;
+    const nueva = { x: cam.x, y: cam.y - seguido.posicion(d), z: cam.z }, m = modo, [a, b] = visibles(), viejo = conj.base, L = new Map(), herramienta = herr.herramienta;
+    for (let p = a; p <= b; p++) {
+      const T = [], v = previas.get(p);
+      if (v) { T.push({ bmp: v.bmp, z: v.bmp.width / doc.tam[p * 2], x: 0, y: 0, finas: v.finas }); previas.delete(p); }
+      for (const [k, q] of [...mosaicos]) if (q.pagina === p && q.z === nitido && q.finas === finas) { T.push({ bmp: q.bmp, z: q.z, x: q.x, y: q.y, finas }); mosaicos.delete(k); }
+      if (T.length) L.set(p, T);
+    }
+    const trozos = seguido.sacar(d);
+    cerrar();
+    seguido.guardar(viejo, L);
+    for (const k in medidas) delete medidas[k];
+    medidas.inicio = t0;
+    $("nombre").textContent = archivo.name;
+    document.title = archivo.name;
+    jefe = null;
+    montar({ jefe: e, r, peticion, archivo, enDisco: d.archivo, clave: d.pase, mango: d.mango, desde: { modo: m, sigue: { cam: nueva, tam, cajas, trozos, fija } } });
+    if (hoja !== null) irA(hoja);
+    if (fija && herramienta !== "mano") avisar(`Ahora trabajas en «${archivo.name}».`, 2500);
+  } finally {
+    jefe?.cerrar();
+    if (relevo === yo) relevo = null;
+    pedirDibujo();
+  }
+}
+/** El plano (y la hoja) que está en el centro, si no es el abierto. */
+function leido() {
+  if (!doc || cam.y === encajada.y || cam.y === retenida) return null;
+  const r = seguido.leyendo();
+  return r && r.d !== conj.base ? r : null;
+}
+let completo = false; // ¿está nítido lo que se ve del plano abierto?
+let candidato = null, relojRelevo = 0;
+/** Al pararse un momento en otro plano, se abre ese. Pasando deprisa por encima, no. */
+function vigilar(r) {
+  const d = r && !r.d.sinRelevo ? r.d : null;
+  if (d === candidato) return;
+  candidato = d;
+  clearTimeout(relojRelevo);
+  if (d) relojRelevo = setTimeout(() => { candidato = null; relevar(d); }, 170);
+}
+/** Una hoja adelante o atrás; al acabar el plano, el siguiente. */
+function pasarHoja(k) {
+  if (!doc) return;
+  const p = paginaActual() + k, d = p < 0 || p >= doc.n ? seguido.vecino(k) : null;
+  if (d) relevar(d, { hoja: k > 0 ? 0 : d.n - 1 }); else irA(p);
 }
 
 /** Permiso para guardar encima (el navegador lo pregunta la primera vez). Hay que
@@ -333,6 +435,7 @@ async function leerTamanos(s, siempre = false) {
     cam.y = doc.y[p] + dy;
     if (desde === 0 && modo) ajustar(puesta); else pedirDibujo();
   }
+  doc.medido = true;
 }
 
 function maquetar() {
@@ -398,19 +501,22 @@ function huecos() {
 function limitar() {
   const { a, b, i, d } = libre, ox = (i - d) / 2 / cam.z, oy = (a - b) / 2 / cam.z;
   const mw = (W - i - d) / cam.z / 2, mh = (H - a - b) / cam.z / 2, m = 24 / cam.z;
-  const lx = Math.max(0, doc.ancho / 2 + m - mw), y = cam.y + oy;
+  const l = seguido.limites(), lx = Math.max(0, (l?.ancho ?? doc.ancho) / 2 + m - mw), y = cam.y + oy;
   cam.x = cota(cam.x + ox, -lx, lx) - ox;
-  cam.y = (doc.alto + 2 * m <= 2 * mh ? doc.alto / 2 : cota(y, mh - m, doc.alto + m - mh)) - oy;
+  // De corrido se llega hasta el primer y el último plano del conjunto, que se pueden dejar centrados.
+  if (l) cam.y = cota(y, Math.min(l.a + mh - m, l.a + l.pa / 2), Math.max(l.b + m - mh, l.b - l.pb / 2)) - oy;
+  else cam.y = (doc.alto + 2 * m <= 2 * mh ? doc.alto / 2 : cota(y, mh - m, doc.alto + m - mh)) - oy;
 }
 
 /** Cambia el zoom dejando quieto el punto de pantalla (px, py). */
 function zoomEn(z, px = W / 2, py = H / 2) {
   if (!doc) return;
   z = cota(z, ZOOM_MIN, ZOOM_MAX);
-  const k = 1 / cam.z - 1 / z;
+  const k = 1 / cam.z - 1 / z, z0 = cam.z, donde = cam.y + (py - H / 2) / z0;
   cam.x += (px - W / 2) * k;
   cam.y += (py - H / 2) * k;
   cam.z = z;
+  cam.y += seguido.corregir(z0, donde);
   modo = "";
   limitar();
   // Mientras se mueve el zoom se estira lo que hay; al parar se pinta nítido.
@@ -449,6 +555,7 @@ function irA(p) {
   if (modo) return ajustar(p);
   cam.y = doc.y[p] + (H / 2 - libre.a - 24) / cam.z;
   limitar();
+  retenida = cam.y;
   pedirDibujo();
 }
 
@@ -487,12 +594,14 @@ function dibujar() {
   ctx.fillRect(0, 0, lienzo.width, lienzo.height);
   // Una raya fina arriba mientras falte algo por dibujar.
   const falta = !!doc && !pintarHojas();
+  completo = !falta;
   $("vista").classList.toggle("pintando", falta && !fallidas.size);
   if (!doc) return;
   if (!falta) {
     medidas.nitido ??= performance.now() - medidas.inicio;
     if (desdeZoom !== null) { medidas.zoom = performance.now() - desdeZoom; desdeZoom = null; }
   }
+  seguido.pintar(ctx);
   conj.pintar(ctx);
   buscador.pintar(ctx);
   extras.pintar(ctx);
@@ -642,15 +751,22 @@ async function lanzar(e, t) {
 
 // ---------- Barra ----------
 
+/** De dónde a dónde se puede ir: el plano o, de corrido, todo el conjunto. */
+const tramo = () => { const l = seguido.limites(); return l ? [l.a, l.b] : [0, doc.alto]; };
 function barraDeEstado() {
-  if (document.activeElement !== $("pagina")) $("pagina").value = paginaActual() + 1;
+  // Pasando por otro plano, su nombre y su hoja, aunque todavía no se haya abierto.
+  const otro = leido(), pon = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+  vigilar(otro);
+  if (document.activeElement !== $("pagina")) $("pagina").value = (otro ? otro.p : paginaActual()) + 1;
+  pon("total", "/ " + (otro?.d.n ?? doc.n).toLocaleString("es"));
+  pon("nombre", otro?.d.nombre ?? archivoActual.name);
   if (paginaActual() !== hojaVista) { hojaVista = paginaActual(); herr.cambioDeHoja(); }
   $("zoom").textContent = Math.round((cam.z / CIEN) * 100).toLocaleString("es") + " %";
-  const ve = H / cam.z, riel = $("riel"), cabe = doc.alto + 48 / cam.z <= ve;
+  const ve = H / cam.z, riel = $("riel"), [a, b] = tramo(), cabe = b - a + 48 / cam.z <= ve;
   riel.hidden = cabe;
   if (!cabe) {
-    const alto = Math.max(32, (ve / doc.alto) * H);
-    const f = (cam.y - ve / 2 + 24 / cam.z) / (doc.alto + 48 / cam.z - ve);
+    const alto = Math.max(32, (ve / (b - a)) * H);
+    const f = (cam.y - a - ve / 2 + 24 / cam.z) / (b - a + 48 / cam.z - ve);
     $("pulgar").style.height = alto + "px";
     $("pulgar").style.top = cota(f, 0, 1) * (H - alto) + "px";
   }
@@ -713,6 +829,24 @@ const api = {
   get dpr() { return dpr; },
   get W() { return W; },
   get modo() { return modo; },
+  get nitido() { return nitido; },
+  get completo() { return completo; },
+  get libre() { return libre; },
+  /** La altura que cae en el centro de lo que no tapan las barras. */
+  centro: () => cam.y + (libre.a - libre.b) / 2 / cam.z,
+  estirar, relevar, atar,
+  vecinoEn: (x, y) => seguido.enPunto(x, y),
+  olvidarTrozos: (d) => seguido.olvidar(d),
+  /** Las anotaciones de la hoja `p` de otro plano del conjunto, que empieza en la altura `y`. */
+  anotacionesDe(g, d, p, { n, tam, y }, y0) {
+    const lista = herr.listaDe(d.guardado?.slice(4));
+    if (!lista?.some((a) => a.pag === p) || !d.cajas) return;
+    const antes = { cam, doc }, cajas = new Float64Array(n * 5);
+    cajas.set(conj.cajaVista(d, p), p * 5);
+    cam = { ...cam, y: cam.y - y0 };
+    doc = { n, tam, y, cajas };
+    try { herr.pintarAnotaciones(g, p, lista); } finally { ({ cam, doc } = antes); }
+  },
   /** ¿Está ya pintado lo que se ve? */
   get quieto() { return !!doc && !enCurso.size; },
   get finas() { return finas; },
@@ -787,6 +921,7 @@ const api = {
     cam.y = doc.y[p] + v;
     modo = "";
     limitar();
+    retenida = cam.y;
     pedirDibujo();
   },
 };
@@ -794,6 +929,12 @@ const herr = crearHerramientas(api);
 const buscador = crearBuscador(api);
 const extras = crearExtras(api);
 const conj = crearConjunto(api);
+const seguido = crearSeguido(api, conj.dentro);
+function ponerCorrido(si) {
+  seguido.poner(si);
+  if (doc) { limitar(); pedirDibujo(); }
+  avisar(si ? "Al acabar un documento sigue el siguiente." : "Cada documento, por separado.", 2500);
+}
 
 // Botón "Mostrar grosor de línea", como en CAD: apagado, todo se pinta con el trazo mínimo.
 function verFinas(si) {
@@ -1007,7 +1148,7 @@ addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passi
 // o la barra espaciadora: siempre mover y ampliar.
 const dedos = new Map();
 let conHerr = null, espacio = false; // puntero que está usando la herramienta
-let conExtra = null, enlace = null, desde = null, toque = null; // seleccionando texto / tocando un enlace
+let conExtra = null, enlace = null, desde = null, toque = null, ajeno = null, relojAjeno = 0; // seleccionando texto / tocando un enlace
 const soltarHerr = () => { if (conHerr !== null) { conHerr = null; herr.cancelarGesto(); } };
 lienzo.addEventListener("pointerdown", (e) => {
   if (!doc || (e.pointerType === "mouse" && e.button > 1)) return;
@@ -1018,6 +1159,9 @@ lienzo.addEventListener("pointerdown", (e) => {
   desde = [e.offsetX, e.offsetY];
   enlace = dedos.size === 1 && e.button === 0 && !herr.activa ? extras.enlaceEn(e.offsetX, e.offsetY) : null;
   toque = dedos.size === 1 && e.button === 0 && !espacio && !e.shiftKey && !herr.activa ? conj.en(e.offsetX, e.offsetY) : null;
+  ajeno = dedos.size === 1 && e.button === 0 && !espacio && !toque ? seguido.enPunto(e.offsetX, e.offsetY) : null;
+  // Con una herramienta puesta, el primer toque en otro plano lo deja listo para trabajar en él.
+  if (ajeno && herr.activa && !herr.ocupada) { relevar(ajeno.d, { fija: true }); ajeno = null; lienzo.classList.add("arrastrando"); return; }
   if (dedos.size > 1) { soltarHerr(); conExtra = null; }
   else if (e.button === 0 && !espacio && extras.abajo(e)) { conExtra = e.pointerId; return; }
   else if (e.button === 0 && !espacio && herr.abajo(e)) { conHerr = e.pointerId; return; }
@@ -1028,6 +1172,12 @@ lienzo.addEventListener("pointermove", (e) => {
   if (conExtra === e.pointerId) return extras.mover(e);
   if (!antes && doc) lienzo.classList.toggle("enlace", !herr.activa && !extras.textoActivo && (!!extras.enlaceEn(e.offsetX, e.offsetY) || !!conj.en(e.offsetX, e.offsetY)));
   if (doc && (conHerr === e.pointerId || !antes)) herr.mover(e);
+  // Al llevar una herramienta a otro plano que se ve, se abre: así está listo al pulsar.
+  if (!antes && doc) {
+    clearTimeout(relojAjeno);
+    const o = herr.activa && !herr.ocupada && e.pointerType === "mouse" ? seguido.enPunto(e.offsetX, e.offsetY) : null;
+    if (o) relojAjeno = setTimeout(() => relevar(o.d, { fija: true }), 120);
+  }
   if (!antes) return;
   const ahora = [e.offsetX, e.offsetY];
   dedos.set(e.pointerId, ahora);
@@ -1046,8 +1196,10 @@ lienzo.addEventListener("pointerup", (e) => {
     // Con las referencias encendidas, los enlaces a otra hoja también se ven al lado.
     if (enlace) { if (conj.activo && enlace.hoja != null) conj.alLado(enlace.hoja, e.pointerType !== "mouse"); else extras.seguir(enlace); }
     else if (toque && conHerr !== e.pointerId) conj.tocar(toque, e.clientX, e.clientY, e.pointerType !== "mouse");
+    else if (ajeno && !dedos.size) relevar(ajeno.d, { fija: true });
+    else if (e.button === 1 && e.pointerType === "mouse") empezarRapido(lienzo, mover, e.clientX, e.clientY);
   }
-  enlace = toque = null;
+  enlace = toque = ajeno = null;
   if (conHerr === e.pointerId) { conHerr = null; herr.arriba(e); }
   if (!dedos.size) lienzo.classList.remove("arrastrando");
 });
@@ -1097,7 +1249,8 @@ for (const t of ["pointerup", "pointercancel"]) $("riel").addEventListener(t, ()
 function arrastrarPulgar(e) {
   const r = $("riel").getBoundingClientRect(), alto = $("pulgar").offsetHeight, ve = H / cam.z;
   const f = cota((e.clientY - r.top - agarre) / (r.height - alto), 0, 1);
-  cam.y = f * (doc.alto + 48 / cam.z - ve) + ve / 2 - 24 / cam.z;
+  const [a, b] = tramo();
+  cam.y = a + f * (b - a + 48 / cam.z - ve) + ve / 2 - 24 / cam.z;
   limitar();
   pedirDibujo();
 }
@@ -1108,8 +1261,8 @@ const alternarTiempos = () => {
   $("verTiempos").setAttribute("aria-pressed", String(!o));
   pedirDibujo();
 };
-$("anterior").onclick = () => irA(paginaActual() - 1);
-$("siguiente").onclick = () => irA(paginaActual() + 1);
+$("anterior").onclick = () => pasarHoja(-1);
+$("siguiente").onclick = () => pasarHoja(1);
 $("menos").onclick = () => zoomEn(cam.z / 1.25);
 $("mas").onclick = () => zoomEn(cam.z * 1.25);
 $("ancho").onclick = () => ponerModo("ancho");
@@ -1125,6 +1278,7 @@ $("zoom").onclick = () => herr.menu($("zoom"), "Zoom", () => [
     ["Rueda del ratón: desplazar", !ruedaAmplia, () => ponerRueda(false)],
     ["Rueda del ratón: ampliar (como en CAD)", ruedaAmplia, () => ponerRueda(true)],
   ]),
+  ...(conj.tamano > 1 ? [["Documentos de corrido", seguido.si, () => ponerCorrido(!seguido.si)]] : []),
 ]);
 $("verTiempos").onclick = alternarTiempos;
 $("pagina").addEventListener("keydown", (e) => {
@@ -1176,8 +1330,8 @@ const ATAJOS = {
 function atajo(e) {
   const c = e.ctrlKey || e.metaKey;
   if (e.key === "?" || e.key === "F1") { verAtajos(); return true; }
-  if (c && !e.shiftKey && e.key === "ArrowUp") { irA(Math.max(0, paginaActual() - 1)); return true; }
-  if (c && !e.shiftKey && e.key === "ArrowDown") { irA(Math.min(doc.n - 1, paginaActual() + 1)); return true; }
+  if (c && !e.shiftKey && e.key === "ArrowUp") { pasarHoja(-1); return true; }
+  if (c && !e.shiftKey && e.key === "ArrowDown") { pasarHoja(1); return true; }
   if (c || e.altKey || e.key.length !== 1) return false;
   const k = (e.shiftKey ? "⇧" : "") + e.key.toLowerCase();
   if (k === "⇧g") { extras.girar(-90); return true; }
@@ -1191,7 +1345,7 @@ function atajo(e) {
 function verAtajos() {
   const grupos = [
     ["Archivo", [["Abrir un PDF, o varios", "Ctrl+O"], ...(CON_CARPETAS ? [["Abrir una carpeta de planos", "Ctrl+Mayús+O"]] : []), ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Guardar una copia", "Ctrl+Mayús+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
-    ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
+    ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Desplazamiento rápido", "Clic del botón central"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
     ["Conjunto de planos", [["Referencias entre planos", "Mayús+L"], ["Pantalla dividida", "Mayús+B"], ["Buscar en todos los planos", "Ctrl+Mayús+F"], ["Volver / avanzar", "Alt+← / Alt+→"], ["Hoja anterior / siguiente", "Re Pág / Av Pág"], ["Cerrarla", "Esc"]]],
     ["Herramientas", herr.atajos()],
     ["Al dibujar", [["Terminar", "Intro"], ["Cancelar o soltar", "Esc"], ["Quitar el último punto", "Retroceso / U"], ["Cerrar la figura", "C"], ["Lado curvo (áreas, recorridos y polilíneas)", "Q"], ["Medida escrita", "3,5 · 3,5<45 · 4x3"], ["Solo horizontal o vertical (mantener)", "Mayús"], ["Sin imán (mantener)", "Alt"], ["Medidas de cada tramo", "Mayús+C"], ["Cota desplazada", "Mayús+D"], ["Deshacer / rehacer", "Ctrl+Z / Ctrl+Y"], ["Borrar lo seleccionado", "Supr"], ["Editar el texto seleccionado", "Intro"]]],

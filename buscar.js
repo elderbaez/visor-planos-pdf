@@ -114,5 +114,5 @@ export function crearBuscador(v) {
   $("buscar").onclick = () => (barra.hidden ? abrir() : cerrar());
   mostrar();
 
-  return { abrir, cerrar, pintar, get abierto() { return !barra.hidden; }, estado: () => ({ n: hallados.length, i: actual ? hallados.indexOf(actual) : -1, buscando, actual }) };
+  return { abrir, cerrar, pintar, get abierto() { return !barra.hidden; }, get ocupado() { return !barra.hidden && (buscando || hallados.length > 0); }, estado: () => ({ n: hallados.length, i: actual ? hallados.indexOf(actual) : -1, buscando, actual }) };
 }
