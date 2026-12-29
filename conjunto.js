@@ -1,7 +1,7 @@
 // Conjunto de planos: varios PDF que se leen juntos. Reconoce el código de cada hoja
 // y las referencias entre ellas, y las enseña en una segunda vista, al lado del plano.
-import { icono } from "./herramientas.js?v=36";
-import * as R from "./referencias.js?v=36";
+import { icono } from "./herramientas.js?v=37";
+import * as R from "./referencias.js?v=37";
 
 const $ = (id) => document.getElementById(id);
 const cota = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -17,6 +17,7 @@ export function crearConjunto(v) {
   // hojas: [texto de cada una], fichas: [{ codigo, titulo }], indice, motor }.
   let docs = [], base = null; // `base`: el que está abierto en la vista principal
   let siguiente = 1, reloj = 0, activo = false, leyendo = false, avisado = true, vistaDe = 0, codigos = null, sinLeer = [];
+  let pasos = [], luego = [], turno = 0, foco1 = null; // lo que se ha ido viendo (para volver), y lo que se resalta en la principal
   const lienzo = $("lienzoLado"), ctx = lienzo.getContext("2d", { alpha: false });
 
   // ---------- Documentos y sus motores ----------
@@ -82,20 +83,24 @@ export function crearConjunto(v) {
     if (!d) {
       for (const x of docs) soltar(x);
       cerrarLado();
+      pasos = []; luego = [];
+      olvidarMinis();
       d = nuevo(archivo, pase, mango);
       docs = [d];
       codigos = null;
     } else { soltar(d); if (base && base !== d) soltar(base); d.pase = pase; d.mango = mango ?? d.mango; }
     base = d;
+    foco1 = null;
     d.archivo = archivo;
     d.n = n;
     d.guardado = "ref:" + (original.claveDoc ?? `doc:${original.name}:${original.size}`);
     vistaDe = v.vista;
     enPagina.clear();
     lista();
+    flechas();
     if (hacenFalta()) leerTodo();
   }
-  function vaciar() { for (const d of docs) soltar(d); docs = []; base = null; codigos = null; cerrarLado(); cerrarHallazgos(); }
+  function vaciar() { for (const d of docs) soltar(d); docs = []; base = null; codigos = null; pasos = []; luego = []; flechas(); olvidarMinis(); cerrarLado(); cerrarHallazgos(); }
 
   /** Añade PDF al conjunto, sin quitar el que se está viendo. */
   async function anadir(archivos, mangos = []) {
@@ -129,9 +134,12 @@ export function crearConjunto(v) {
   }
   function quitar(d) {
     if (L.d === d) cerrarLado();
-    L.antes = L.antes.filter((x) => x.d !== d);
+    const sin = (F) => F.filter((x) => x.uno.d !== d).map((x) => (x.dos?.d === d ? { ...x, dos: null } : x));
+    pasos = sin(pasos); luego = sin(luego);
+    flechas();
     soltar(d);
     docs = docs.filter((x) => x !== d);
+    olvidarMinis(d);
     codigos = null;
     enPagina.clear();
     lista();
@@ -180,6 +188,7 @@ export function crearConjunto(v) {
       }
     } finally { leyendo = false; }
     lista();
+    adelantar();
     if (!avisado && activo) {
       avisado = true;
       const c = docs.reduce((s, d) => s + d.fichas.filter((f) => f?.codigo).length, 0), t = docs.some((d) => d.hojas.some((h) => h?.t.length));
@@ -271,18 +280,18 @@ export function crearConjunto(v) {
     addEventListener("click", f, { capture: true, once: true });
     setTimeout(() => removeEventListener("click", f, true), 350);
   }
-  /** `x`, de `bajo`; (cx, cy), dónde se ha tocado en la ventana. */
-  function seguir(x, cx, cy, tactil) {
+  /** `x`, de `bajo`; (cx, cy), dónde se ha tocado; `ventana`, en cuál de las dos. */
+  function seguir(x, cx, cy, tactil, ventana = 1) {
     if (tactil) sinClic();
     v.avisar(); // lo de antes ya no hace falta, y tapa
-    const r = x.ref, de = { d: x.d, p: x.p, q: x.q, t: x.t, rotulo: x.rotulo ?? x.t };
+    const r = x.ref, de = { d: x.d, p: x.p, q: x.q, t: x.t, rotulo: x.rotulo ?? x.t, ventana };
     if (!r) return hallazgos(x.t, cx, cy, de);
     if (r.enlace) {
       const a = r.enlace.a, d = docs.find((o) => o.nombre === a.n);
       if (!d) return v.avisar(`Ese enlace lleva a «${a.n}», que no está en el conjunto. Añádelo en «Planos».`, 6000);
-      return mostrar(d, Math.min(a.p, d.n - 1), { foco: a.q, de });
+      return llevar(d, Math.min(a.p, d.n - 1), { foco: a.q, de });
     }
-    if (r.pagina != null) return mostrar(x.d, r.pagina, { de });
+    if (r.pagina != null) return llevar(x.d, r.pagina, { de });
     if (!r.destinos) return v.avisar(leyendo ? "Todavía se están leyendo las hojas…" : `${r.codigo} no está en el conjunto. Añade su PDF en «Planos».`, 5000);
     // Si hay dos hojas con ese código, la del mismo PDF; si no, que elija.
     const suyas = r.destinos.filter((o) => o.d === x.d), va = suyas.length ? suyas : r.destinos;
@@ -291,13 +300,227 @@ export function crearConjunto(v) {
   }
   function ir({ d, p }, detalle, de) {
     const h = d.hojas[p], i = detalle && h ? R.sitioDelDetalle(h, detalle) : -1;
-    mostrar(d, p, { foco: i >= 0 ? R.esquinas(h.q, i) : null, amplio: true, de });
+    llevar(d, p, { foco: i >= 0 ? R.esquinas(h.q, i) : null, amplio: true, de });
+  }
+
+  // ---------- Ventana 1 (la principal), ventana 2 (la de al lado) y el camino de vuelta ----------
+
+  /** Lo que se ve ahora en las dos ventanas. */
+  function foto() {
+    if (!base || !v.doc) return null;
+    const p = v.pagina(), c = v.aHoja(v.W / 2, v.H / 2, p);
+    return { uno: { d: base, p, pt: c.pt, z: v.cam.z, modo: v.modo }, dos: abierto() && L.d ? { d: L.d, p: L.p, cam: { ...L.cam }, modo: L.modo, de: L.de } : null };
+  }
+  const iguales = (a, b) => {
+    const k = ({ uno: u, dos: o }) => JSON.stringify([u.d.id, u.p, u.modo || [u.pt.map(Math.round), u.z.toFixed(3)], o && [o.d.id, o.p, o.modo || [Math.round(o.cam.x), Math.round(o.cam.y), o.cam.z.toFixed(3)]]]);
+    return k(a) === k(b);
+  };
+  /** Antes de ir a otro sitio: a lo que se está viendo se podrá volver. */
+  function paso() {
+    const f = foto();
+    if (!f) return;
+    if (!pasos.length || !iguales(pasos.at(-1), f)) pasos = [...pasos, f].slice(-60);
+    luego = [];
+    flechas();
+  }
+  function flechas() {
+    $("pasos").hidden = !pasos.length && !luego.length;
+    $("atras").disabled = $("atrasLado").disabled = !pasos.length;
+    $("adelante").disabled = !luego.length;
+  }
+  async function deshacerPaso(atras) {
+    const ahora = foto();
+    let va;
+    // Los pasos que dejan todo como está no cuentan.
+    do va = (atras ? pasos : luego).pop(); while (va && ahora && iguales(va, ahora));
+    if (va && ahora) (atras ? luego : pasos).push(ahora);
+    flechas();
+    if (!va) return;
+    const { uno, dos } = va;
+    if (!await enUno(uno.d, uno.p, uno)) return;
+    if (dos) mostrar(dos.d, dos.p, { cam: dos, de: dos.de });
+    else cerrarLado();
+  }
+  const atras = () => deshacerPaso(true), adelante = () => deshacerPaso(false);
+
+  /** Pone la hoja `p` de `d` en la ventana principal: en `pt` y a ese zoom, o encajada con `modo`.
+   *  `bmp`: algo que enseñar mientras se pinta. Devuelve false si no se ha podido o ya no hace falta. */
+  async function enUno(d, p, { pt = null, z = null, modo = "", foco = null, bmp = null } = {}) {
+    const t = ++turno;
+    if (base !== d || !v.doc) {
+      // Si el archivo ya no está, se queda lo que hay en vez de perder el conjunto.
+      try { await d.archivo.slice(0, 1).arrayBuffer(); } catch { bmp?.close(); v.avisar(`No se puede leer ${d.nombre}: se ha movido, borrado o cambiado. Vuelve a añadirlo.`, 6000); return false; }
+      if (t !== turno) { bmp?.close(); return false; }
+      await v.abrirArchivo(d.archivo, d.pase, d.mango, { p, bmp: bmp ?? await copiaMini(d, p), modo: modo || v.modo });
+      if (t !== turno || base !== d || !v.doc) return false;
+    } else bmp?.close();
+    if (modo) v.encajar(p, modo);
+    else if (pt) v.mirar(p, pt, z);
+    else v.irA(p);
+    foco1 = null;
+    if (foco) {
+      const alto = Math.hypot(foco[3][0] - foco[0][0], foco[3][1] - foco[0][1]) || 1;
+      v.mirar(p, medio(foco), Math.max(v.cam.z, 13 / alto));
+      foco1 = { p, q: foco, t: performance.now() };
+    }
+    cabecera();
+    marcarHoja();
+    return true;
+  }
+  /** Lo de la ventana 2 pasa a la principal, tal como se está viendo. */
+  async function subir() {
+    if (!L.d?.cajas) return false;
+    const a = { pt: deVer(L.cam.x, L.cam.y), z: L.cam.z, modo: L.modo };
+    let bmp = null;
+    if (L.d !== base && L.previa) try { bmp = await createImageBitmap(L.previa.bmp); } catch { /* sin ella se espera un poco más */ }
+    return enUno(L.d, L.p, { ...a, bmp });
+  }
+  /** Se ha seguido un enlace: su hoja se abre en la ventana 2. Si se ha tocado en la 2,
+   *  esa pasa antes a la principal: el plano del que se viene y el enlazado quedan a la vista. */
+  async function llevar(d, p, op) {
+    paso();
+    const de = op.de;
+    if (de?.ventana === 2 && abierto() && de.d === L.d && de.p === L.p) {
+      // Mientras se abre la principal, ya se va pintando la otra.
+      if (d !== base && d !== L.d && !pintandoMini && !v.movil && !minis.has(claveMini(d, p))) hacerMini(d, p);
+      if (!await subir()) return;
+      op = { ...op, de: { ...de, ventana: 1 } };
+    }
+    return mostrar(d, p, op);
+  }
+  /** Una hoja de la lista, en la ventana `n`. */
+  function abrirEn(n, d, p, foco = null) {
+    ocultarMini();
+    if (v.movil) $("cerrarLateral").click();
+    if (n === 1 && d === base && v.doc && p === v.pagina() && !foco) return;
+    paso();
+    if (n === 1) enUno(d, p, { foco }); else mostrar(d, p, { foco });
+  }
+  /** Clic derecho (o dejar el dedo puesto) en una hoja de una lista. */
+  function menuDe(fila, d, p, x, y, foco = null) {
+    ocultarMini();
+    v.menu(fila, `${nombreDe(d, p)}${d.fichas[p]?.titulo ? " · " + d.fichas[p].titulo : ""}`, () => [
+      ["Abrir en la ventana 1 (principal)", false, () => { cerrarHallazgos(); abrirEn(1, d, p, foco); }, true, "ventana1"],
+      ["Abrir en la ventana 2 (al lado)", false, () => { cerrarHallazgos(); abrirEn(2, d, p, foco); }, true, "ventana2"],
+      ...(fila.codigo ? [["Cambiar el código", false, fila.codigo, true, "lapiz"]] : []),
+      ...(fila.codigo && d !== base ? [[d.n > 1 ? "Quitar su PDF del conjunto" : "Quitar del conjunto", false, () => quitar(d), true, "cerrar"]] : []),
+    ], [x, y]);
+  }
+  /** Lo común a las filas de las dos listas: miniatura al pasar por encima y menú. */
+  function conMenu(fila, d, p, foco = null) {
+    let reloj = 0, desde = null, largo = false, callada = false;
+    const nada = () => { clearTimeout(reloj); desde = null; };
+    // Solo si el puntero se mueve por ella, y no otra vez después de elegirla: taparía lo que se acaba de abrir.
+    fila.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && !e.buttons && !callada && mini?.fila !== fila && (e.movementX || e.movementY)) pedirMini(fila, d, p, foco); });
+    fila.addEventListener("pointerdown", () => { callada = true; ocultarMini(); });
+    fila.addEventListener("pointerleave", () => { callada = false; ocultarMini(true); });
+    fila.addEventListener("contextmenu", (e) => { if (e.target.tagName === "INPUT") return; e.preventDefault(); if (!largo && !desde) menuDe(fila, d, p, e.clientX, e.clientY, foco); });
+    // Safari en el iPhone y el iPad no avisa de la pulsación larga: se cuenta aquí.
+    fila.addEventListener("pointerdown", (e) => {
+      largo = false;
+      if (e.pointerType === "mouse") return;
+      desde = [e.clientX, e.clientY];
+      reloj = setTimeout(() => { largo = true; desde = null; menuDe(fila, d, p, e.clientX, e.clientY, foco); }, 500);
+    });
+    fila.addEventListener("pointermove", (e) => { if (desde && Math.hypot(e.clientX - desde[0], e.clientY - desde[1]) > 8) nada(); });
+    for (const t of ["pointerup", "pointercancel"]) fila.addEventListener(t, nada);
+    fila.addEventListener("click", (e) => { if (largo) { largo = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  }
+
+  // ---------- Miniaturas ----------
+
+  const minis = new Map(), MINI = cota(Math.round(420 * (window.devicePixelRatio || 1)), 600, 900), MAX_MINIS = v.movil || v.tableta ? 12 : 60;
+  let mini = null, relojMini = 0, pintandoMini = false; // mini: la fila que se señala
+  const claveMini = (d, p) => `${d.id}|${p}|${v.finas}|` + (d === base ? `${v.peticion?.giro || 0}${v.peticion?.capas ? JSON.stringify(v.peticion.capas) : ""}` : "0");
+  function olvidarMinis(d) {
+    for (const [k, b] of minis) if (!d || k.startsWith(d.id + "|")) { b.close(); minis.delete(k); }
+    ocultarMini();
+  }
+  async function copiaMini(d, p) { const b = minis.get(claveMini(d, p)); try { return b ? await createImageBitmap(b) : null; } catch { return null; } }
+  function ocultarMini(suave) {
+    clearTimeout(relojMini);
+    mini = null;
+    const f = () => { $("mini").hidden = true; };
+    if (suave === true) relojMini = setTimeout(f, 90); else f();
+  }
+  function pedirMini(fila, d, p, foco) {
+    clearTimeout(relojMini);
+    mini = { fila, d, p, foco };
+    // Al recorrer la lista con una ya abierta, la siguiente sale sin esperar.
+    relojMini = setTimeout(verMini, $("mini").hidden ? 180 : 30);
+  }
+  async function verMini() {
+    const m = mini;
+    if (!m) return;
+    if (!m.fila.isConnected) return ocultarMini();
+    ponerMini(m);
+    if (pintandoMini || minis.has(claveMini(m.d, m.p))) return;
+    await hacerMini(m.d, m.p);
+    if (mini === m) ponerMini(m); else seguirMini();
+  }
+  const seguirMini = () => { if (mini && !$("mini").hidden) verMini(); }; // mientras se hacía una, el puntero ha pasado a otra
+  async function hacerMini(d, p) {
+    pintandoMini = true;
+    try {
+      if (await leerCajas(d)) {
+        const k = claveMini(d, p), [w, h] = tamDe(d, p), zoom = MINI / Math.max(w, h), e = await lector(d);
+        const r = e.estado ? {} : await e.pedir({ tipo: "pintar", pagina: p, zoom, x: 0, y: 0, w: Math.max(1, Math.ceil(w * zoom)), h: Math.max(1, Math.ceil(h * zoom)), finas: v.finas });
+        if (r.bitmap && docs.includes(d)) { minis.get(k)?.close(); minis.set(k, r.bitmap); if (abierto() && L.d === d && L.p === p) provisional(); } else r.bitmap?.close();
+        while (minis.size > MAX_MINIS) { const [a, b] = minis.entries().next().value; b.close(); minis.delete(a); }
+      }
+    } finally { pintandoMini = false; }
+  }
+  /** Con las hojas ya leídas, y las referencias encendidas o la lista a la vista, se van preparando las miniaturas de una en
+   *  una: así salen al momento, y también sirven para que un plano se vea nada más elegirlo. */
+  let adelantando = false;
+  async function adelantar() {
+    if (adelantando || v.movil || v.tableta || docs.length < 2 || total() > MAX_MINIS) return;
+    adelantando = true;
+    try {
+      const vistos = new Set();
+      while ((activo || (raiz.isConnected && !$("lateral").hidden)) && !leyendo) {
+        const x = docs.flatMap((d) => (d.fallo ? [] : Array.from({ length: d.n }, (_, p) => ({ d, p, k: claveMini(d, p) })))).find((x) => !vistos.has(x.k) && !minis.has(x.k));
+        if (!x) break;
+        // Primero, lo que se ha pedido ver.
+        if (!v.doc || pintandoMini || !v.quieto || L.pidiendo) { await new Promise((ok) => setTimeout(ok, 120)); continue; }
+        vistos.add(x.k);
+        await hacerMini(x.d, x.p);
+        seguirMini();
+      }
+    } finally { adelantando = false; }
+  }
+  /** La tarjeta, al lado de la fila; con el texto buscado señalado, si lo hay. */
+  function ponerMini({ fila, d, p, foco }) {
+    const caja = $("mini"), l = $("lienzoMini"), c = l.getContext("2d"), k = claveMini(d, p), b = minis.get(k);
+    const [w, h] = b ? [b.width, b.height] : d.cajas ? tamDe(d, p) : [1414, 1000], lado = Math.min(380, innerWidth * 0.4, innerHeight * 0.6) / Math.max(w, h), e = window.devicePixelRatio || 1;
+    l.style.width = Math.round(w * lado) + "px"; l.style.height = Math.round(h * lado) + "px";
+    l.width = Math.max(1, Math.round(w * lado * e)); l.height = Math.max(1, Math.round(h * lado * e));
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, l.width, l.height);
+    if (b) {
+      minis.delete(k); minis.set(k, b);
+      c.imageSmoothingQuality = "high";
+      c.drawImage(b, 0, 0, l.width, l.height);
+      if (foco && d.cajas) {
+        const P = foco.map((pt) => { const [x, y] = R.relativo(cajaVista(d, p), pt); return [x * l.width, y * l.height]; }), X = P.map((q) => q[0]), Y = P.map((q) => q[1]), m = 5 * e;
+        c.fillStyle = "rgb(255 190 0 / .3)"; c.strokeStyle = "#f0a000"; c.lineWidth = 2 * e;
+        c.beginPath();
+        c.rect(Math.min(...X) - m, Math.min(...Y) - m, Math.max(...X) - Math.min(...X) + 2 * m, Math.max(...Y) - Math.min(...Y) + 2 * m);
+        c.fill(); c.stroke();
+      }
+    }
+    caja.classList.toggle("cargando", !b);
+    $("rotuloMini").replaceChildren(crear("b", "", nombreDe(d, p)), crear("span", "", senas(d.fichas[p])), crear("small", "", d.nombre));
+    caja.hidden = false;
+    const r = fila.getBoundingClientRect(), o = (fila.closest("#lateral, #hallazgos") ?? fila).getBoundingClientRect(), an = caja.offsetWidth, al = caja.offsetHeight;
+    caja.style.left = cota(o.right + 8 + an <= innerWidth - 8 ? o.right + 8 : o.left - 8 - an, 8, Math.max(8, innerWidth - an - 8)) + "px";
+    caja.style.top = cota(r.top + r.height / 2 - al / 2, 8, Math.max(8, innerHeight - al - 8)) + "px";
   }
 
   // ---------- Dónde más aparece un texto ----------
 
   let hallDe = null, hallReloj = 0;
-  function cerrarHallazgos() { $("hallazgos").hidden = true; hallDe = null; }
+  function cerrarHallazgos() { $("hallazgos").hidden = true; hallDe = null; ocultarMini(); }
   function colocar(cx, cy) {
     const m = $("hallazgos");
     m.hidden = false;
@@ -335,18 +558,19 @@ export function crearConjunto(v) {
     // Un texto grande suele ser el título del detalle; los pequeños, llamadas a él.
     filas.sort((a, b) => b.h - a.h);
     const titulo = filas.length > 1 && filas[0].h >= 1.8 * filas[1].h ? filas[0] : null;
-    pintarFilas(filas.slice(0, 200).map((f) => ({ ...f, marca: f === titulo ? "Título" : f.n > 1 ? `×${f.n}` : "", sub: f.t, va: () => mostrar(f.d, f.p, { foco: R.esquinas(f.d.hojas[f.p].q, f.i), de }) })));
+    pintarFilas(filas.slice(0, 200).map((f) => ({ ...f, marca: f === titulo ? "Título" : f.n > 1 ? `×${f.n}` : "", sub: f.t, foco: R.esquinas(f.d.hojas[f.p].q, f.i), va: () => llevar(f.d, f.p, { foco: R.esquinas(f.d.hojas[f.p].q, f.i), de }) })));
     const falta = total() - leidas();
     $("cuentaHallar").textContent = !t ? "Escribe lo que buscas." : (filas.length ? `En ${varios(filas.length, "hoja", "hojas")}` : "No está en ninguna otra hoja") + (falta ? ` · leyendo ${varios(falta, "hoja", "hojas")}…` : "");
   }
   function pintarFilas(F) {
+    ocultarMini();
     $("listaHallar").replaceChildren(...F.map((f) => {
       const li = crear("li"), b = crear("button"), txt = crear("span", "txt");
       txt.append(crear("b", "", nombreDe(f.d, f.p)), crear("small", "", f.sub));
       b.append(txt);
       if (f.marca) b.append(crear("i", "", f.marca));
-      b.title = [senas(f.d.fichas[f.p]), docs.length > 1 ? f.d.nombre : ""].filter(Boolean).join(" · ");
       b.onclick = () => { cerrarHallazgos(); f.va(); };
+      conMenu(b, f.d, f.p, f.foco);
       li.append(b);
       return li;
     }));
@@ -373,7 +597,7 @@ export function crearConjunto(v) {
   // ---------- La vista de al lado ----------
 
   // L: lo que enseña. `cam`: el punto de la hoja (como se ve) en el centro y el zoom (px por punto).
-  const L = { d: null, p: 0, cam: { x: 0, y: 0, z: 1 }, modo: "entera", previa: null, nitida: null, foco: null, de: null, antes: [], pidiendo: false, otra: false };
+  const L = { d: null, p: 0, cam: { x: 0, y: 0, z: 1 }, modo: "entera", previa: null, nitida: null, foco: null, de: null, pidiendo: false, otra: false };
   let W = 0, H = 0, dpr = 1, pendiente = false, relojN = 0;
   const abierto = () => !$("lado").hidden;
   function olvidar() { L.previa?.bmp.close(); L.nitida?.bmp.close(); L.previa = L.nitida = null; }
@@ -385,6 +609,7 @@ export function crearConjunto(v) {
     B.classList.toggle("ladoAbajo", si && !derecha);
     B.classList.toggle("estrecho", si && derecha && innerWidth - px < 1080);
     B.classList.toggle("muyEstrecho", si && derecha && innerWidth - px < 760);
+    B.classList.toggle("minimo", si && derecha && innerWidth - px < 580);
     B.style.setProperty("--lado", px + "px");
     $("divisor").setAttribute("aria-orientation", derecha ? "vertical" : "horizontal");
   }
@@ -401,21 +626,20 @@ export function crearConjunto(v) {
     olvidar();
     if (L.d) soltar(L.d); // si hace falta, se vuelve a abrir en un momento
     L.d = L.foco = L.de = null;
-    L.antes = [];
     v.lienzo.focus({ preventScroll: true });
     v.redibujar();
   }
 
   /** Enseña al lado la hoja `p` de `d`. `foco`: 4 puntos que resaltar; `amplio`: con sitio
    *  alrededor (el título de un detalle, no un texto suelto); `de`: desde dónde se ha llegado. */
-  async function mostrar(d, p, { foco = null, amplio = false, de = null, cam = null, volver = false } = {}) {
+  async function mostrar(d, p, { foco = null, amplio = false, de = null, cam = null } = {}) {
     if (!base) return;
-    if (!volver && abierto() && L.d && (L.d !== d || L.p !== p || foco)) L.antes = [...L.antes, { d: L.d, p: L.p, cam: { ...L.cam }, modo: L.modo, de: L.de }].slice(-50);
     const otra = L.d !== d || L.p !== p;
     abrirLado(true);
     medir(true);
     if (otra) olvidar();
     Object.assign(L, { d, p, de, foco: foco ? { q: foco, t: performance.now() } : null });
+    provisional();
     let c = await leerCajas(d);
     if (c === null) c = await leerCajas(d); // justo se cerraba su motor
     if (!c) return v.avisar(`No se pudo abrir ${d.nombre}.`, 5000);
@@ -482,10 +706,19 @@ export function crearConjunto(v) {
     verLado();
   }
 
+  /** Mientras se pinta la hoja de al lado, su miniatura. */
+  async function provisional() {
+    const { d, p } = L, bmp = L.previa ? null : await copiaMini(d, p);
+    if (!bmp) return;
+    if (L.d !== d || L.p !== p || L.previa || !d.cajas) return bmp.close();
+    L.previa = { bmp, z: bmp.width / tamDe(d, p)[0], x: 0, y: 0 };
+    verLado();
+  }
   async function pedirPrevia() {
     const { d, p } = L, vv = v.vista, m = await motorDe(d), [w, h] = tamDe(d, p), zoom = 1000 / Math.max(w, h);
     if (m.estado) return;
     const r = await m.pedir({ tipo: "pintar", pagina: p, zoom, x: 0, y: 0, w: Math.max(1, Math.ceil(w * zoom)), h: Math.max(1, Math.ceil(h * zoom)), finas: v.finas });
+    if (r.soltado) return L.d === d && L.p === p ? pedirPrevia() : undefined; // su motor se ha cerrado a medias
     if (!r.bitmap) return void (L.d === d && L.p === p && v.avisar(`Esa hoja no se puede mostrar. ${r.error ?? ""}`, 5000));
     if (L.d !== d || L.p !== p || vv !== v.vista) return r.bitmap.close();
     L.previa?.bmp.close();
@@ -515,7 +748,7 @@ export function crearConjunto(v) {
         if (L.d !== d || L.p !== p || vv !== v.vista) r.bitmap.close();
         else { L.nitida?.bmp.close(); L.nitida = { bmp: r.bitmap, z: a.s, x, y, finas }; }
         L.otra = true;
-      }
+      } else if (r.soltado) L.otra = true;
     } finally { L.pidiendo = false; }
     if (L.otra) { L.otra = false; verLado(); } // si falla, no se insiste
   }
@@ -552,22 +785,25 @@ export function crearConjunto(v) {
     if (L.d === base) v.anotacionesEn(ctx, lienzo, L.p, L.cam, dpr);
     const P = (pt) => aPantalla(pt).map((x) => x * dpr);
     if (activo) marcar(ctx, referenciasDe(L.d, L.p), P, dpr);
-    if (L.foco) {
-      const t = performance.now() - L.foco.t, q = L.foco.q.map(P), a = Math.min(1, (FOCO_MS - t) / 500);
-      if (a > 0) {
-        const x0 = Math.min(...q.map((p) => p[0])), x1 = Math.max(...q.map((p) => p[0])), y0 = Math.min(...q.map((p) => p[1])), y1 = Math.max(...q.map((p) => p[1])), m = 9 * dpr;
-        ctx.save();
-        ctx.globalAlpha = a;
-        ctx.beginPath();
-        const marco = [x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m];
-        if (ctx.roundRect) ctx.roundRect(...marco, 8 * dpr); else ctx.rect(...marco);
-        ctx.fillStyle = "rgb(255 190 0 / .16)"; ctx.fill();
-        ctx.lineWidth = 3 * dpr; ctx.strokeStyle = "#f0a000"; ctx.stroke();
-        ctx.restore();
-        setTimeout(verLado, a < 1 ? 16 : FOCO_MS - 500 - t);
-      } else L.foco = { ...L.foco, t: -1e9 };
-    }
+    if (L.foco && !resaltar(ctx, L.foco, P, dpr, verLado)) L.foco = { ...L.foco, t: -1e9 };
     $("zoomLado").textContent = Math.round((L.cam.z / (96 / 72)) * 100).toLocaleString("es") + " %";
+  }
+
+  /** El recuadro ámbar que enseña adónde se ha llegado; se apaga solo (y entonces devuelve false). */
+  function resaltar(c, foco, P, k, otraVez) {
+    const t = performance.now() - foco.t, q = foco.q.map(P), a = Math.min(1, (FOCO_MS - t) / 500);
+    if (a <= 0) return false;
+    const x0 = Math.min(...q.map((p) => p[0])), x1 = Math.max(...q.map((p) => p[0])), y0 = Math.min(...q.map((p) => p[1])), y1 = Math.max(...q.map((p) => p[1])), m = 9 * k;
+    c.save();
+    c.globalAlpha = a;
+    c.beginPath();
+    const marco = [x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m];
+    if (c.roundRect) c.roundRect(...marco, 8 * k); else c.rect(...marco);
+    c.fillStyle = "rgb(255 190 0 / .16)"; c.fill();
+    c.lineWidth = 3 * k; c.strokeStyle = "#f0a000"; c.stroke();
+    c.restore();
+    setTimeout(otraVez, a < 1 ? 16 : FOCO_MS - 500 - t);
+    return true;
   }
 
   /** Recuadros de las referencias: con destino, en el color del visor; sin él, a trazos. */
@@ -615,14 +851,13 @@ export function crearConjunto(v) {
     const f = L.d.fichas[L.p], t = $("tituloLado");
     t.replaceChildren(crear("b", "", nombreDe(L.d, L.p)), crear("span", "", senas(f) || L.d.nombre));
     t.title = [senas(f), L.d.nombre, `hoja ${L.p + 1} de ${L.d.n}`].filter(Boolean).join(" · ");
-    $("atrasLado").hidden = !L.antes.length;
+    marcarHoja();
     $("anteriorLado").disabled = L.p < 1;
     $("siguienteLado").disabled = L.p >= L.d.n - 1;
     const o = L.de, c = $("origenLado");
     c.hidden = !o;
     if (o) {
       $("deLado").replaceChildren(crear("b", "", o.rotulo || nombreDe(L.d, L.p)), crear("span", "", `en ${nombreDe(o.d, o.p)}`));
-      $("deLado").disabled = o.d !== base;
       const e = enlaceDe(o), b = $("fijarLado");
       b.hidden = !o.q;
       b.setAttribute("aria-pressed", String(!!e));
@@ -646,39 +881,26 @@ export function crearConjunto(v) {
     v.redibujar();
     verLado();
   }
-  function atras() {
-    const a = L.antes.pop();
-    if (a) mostrar(a.d, a.p, { cam: a, de: a.de, volver: true });
-  }
-  const pasar = (k) => { const p = L.p + k; if (L.d && p >= 0 && p < L.d.n) { const q = L.modo ? null : { cam: L.cam, modo: "" }; mostrar(L.d, p, { cam: q, volver: true }); } };
+  const pasar = (k) => { const p = L.p + k; if (L.d && p >= 0 && p < L.d.n) { const q = L.modo ? null : { cam: L.cam, modo: "" }; mostrar(L.d, p, { cam: q }); } };
 
   /** Cambia los lados: lo de aquí pasa a la vista principal (para medir o anotar) y al revés. */
   async function intercambiar() {
     if (!L.d?.cajas) return;
-    const a = { d: L.d, p: L.p, pt: deVer(L.cam.x, L.cam.y), z: L.cam.z, modo: L.modo }, b = { d: base, p: v.pagina(), z: v.cam.z };
-    const r = v.lienzo.getBoundingClientRect(), c = v.aHoja(r.width / 2, r.height / 2, b.p);
-    if (a.d !== base) {
-      await v.abrirArchivo(a.d.archivo, a.d.pase, a.d.mango);
-      if (base !== a.d) return; // no se pudo abrir
-    }
-    if (a.modo) v.encajar(a.p, a.modo); else v.mirar(a.p, a.pt, a.z);
-    await leerCajas(b.d);
-    olvidar();
-    Object.assign(L, { d: b.d, p: b.p, foco: null, de: null, antes: [] });
-    abrirLado(true);
-    medir(true);
-    const [x, y] = aVer(c.pt);
-    L.cam = { x, y, z: b.z };
-    L.modo = "";
-    limitar();
-    cabecera();
-    pedirPrevia();
-    verLado();
+    const b = foto()?.uno;
+    if (!b) return;
+    paso();
+    if (!await subir()) return;
+    if (!await leerCajas(b.d)) return;
+    const [x, y] = R.relativo(cajaVista(b.d, b.p), b.pt), [w, h] = tamDe(b.d, b.p);
+    mostrar(b.d, b.p, { cam: { cam: { x: x * w, y: y * h, z: b.z }, modo: "" } });
   }
 
-  $("dividir").onclick = () => (abierto() ? cerrarLado() : dividir());
-  function dividir() { if (base) mostrar(base, v.pagina()); }
-  $("cerrarLado").onclick = cerrarLado;
+  const quitarLado = () => { if (abierto()) { paso(); cerrarLado(); } };
+  $("dividir").onclick = () => (abierto() ? quitarLado() : dividir());
+  function dividir() { if (base) { paso(); mostrar(base, v.pagina()); } }
+  $("cerrarLado").onclick = quitarLado;
+  $("atras").onclick = atras;
+  $("adelante").onclick = adelante;
   $("atrasLado").onclick = atras;
   $("anteriorLado").onclick = () => pasar(-1);
   $("siguienteLado").onclick = () => pasar(1);
@@ -689,7 +911,7 @@ export function crearConjunto(v) {
   $("zoomLado").onclick = () => encajar(L.modo === "entera" ? "ancho" : "entera");
   $("tituloLado").onclick = () => verPlanos();
   $("fijarLado").onclick = fijar;
-  $("deLado").onclick = () => { const o = L.de; if (o?.d !== base) return; if (o.q) v.mirar(o.p, medio(o.q)); else v.irA(o.p); };
+  $("deLado").onclick = () => { const o = L.de; if (!o) return; if (o.d !== base || o.p !== v.pagina()) paso(); enUno(o.d, o.p, { pt: o.q ? medio(o.q) : null }); };
   $("otrosLado").onclick = (e) => { const o = L.de; if (o) hallazgos(o.t, e.clientX, e.clientY - 340, o); };
 
   // Arrastrar la separación (o con las flechas).
@@ -741,7 +963,7 @@ export function crearConjunto(v) {
     desde = null;
     if (!t || !activo) return;
     const x = bajo(L.d, L.p, deEn(...t), L.cam.z);
-    if (x) seguir(x, e.clientX, e.clientY, e.pointerType !== "mouse");
+    if (x) seguir(x, e.clientX, e.clientY, e.pointerType !== "mouse", 2);
   });
   lienzo.addEventListener("pointercancel", (e) => { desde = null; fuera(e); });
   lienzo.addEventListener("dblclick", (e) => { if (!activo || !bajo(L.d, L.p, deEn(e.offsetX, e.offsetY), L.cam.z)) zoomEn(L.cam.z * 2, e.offsetX, e.offsetY); });
@@ -758,7 +980,7 @@ export function crearConjunto(v) {
       ArrowDown: () => mover(0, 60), ArrowUp: () => mover(0, -60), ArrowRight: () => mover(60, 0), ArrowLeft: () => mover(-60, 0),
       PageDown: () => pasar(1), PageUp: () => pasar(-1), " ": enBoton ? null : () => mover(0, H * (e.shiftKey ? -0.8 : 0.8)),
       "+": () => zoomEn(L.cam.z * 1.25), "=": () => zoomEn(L.cam.z * 1.25), "-": () => zoomEn(L.cam.z / 1.25),
-      0: () => encajar("entera"), 1: () => zoomEn(96 / 72), 2: () => encajar("ancho"), Backspace: atras, Escape: cerrarLado,
+      0: () => encajar("entera"), 1: () => zoomEn(96 / 72), 2: () => encajar("ancho"), Backspace: atras, Escape: quitarLado,
     }[e.key];
     if (f) { e.preventDefault(); e.stopPropagation(); f(); }
   });
@@ -794,6 +1016,7 @@ export function crearConjunto(v) {
     if (!$("hallazgos").hidden && !$("filaHallar").hidden && $("textoHallar").value.trim() && (n % 10 === 0 || n === t)) hallar();
   }
   function lista() {
+    ocultarMini();
     cabecera();
     progreso();
     if (!raiz.isConnected) return;
@@ -801,30 +1024,31 @@ export function crearConjunto(v) {
     if (escribe) return;
     const p0 = v.doc ? v.pagina() : 0;
     losCodigos();
-    filas.replaceChildren(...[base, ...docs.filter((d) => d !== base)].filter(Boolean).flatMap((d) => {
+    filas.replaceChildren(...docs.flatMap((d) => {
       const F = [];
       for (let p = 0; p < d.n; p++) {
         if (F.length === MAX_FILAS) { F.push(crear("p", "nada", `Hay más de ${MAX_FILAS} hojas: usa el filtro.`)); break; }
         const x = d.fichas[p] ?? { codigo: "", titulo: "" };
         if (f && !R.llano(x.titulo).includes(f) && !(k && [x.codigo, ...(x.otros ?? [])].some((c) => R.clave(c).includes(k)))) continue;
-        F.push(fila(d, p, x, d === base && p === p0));
+        F.push(fila(d, p, x));
       }
-      if (docs.length < 2) return F;
+      // Con un PDF por hoja, el nombre de cada uno solo haría la lista el doble de larga (está en la miniatura).
+      if (docs.length < 2 || docs.every((o) => o.n === 1)) return F;
       const c = crear("div", "cabPlano");
       c.append(crear("span", "", d.nombre));
       c.title = d.nombre;
       if (d !== base) c.append(boton("cerrar", "Quitar del conjunto", () => quitar(d)));
       return F.length ? [c, ...F] : [];
     }));
-    marcada = p0;
+    marcada = "";
+    marcarHoja();
   }
-  function fila(d, p, x, es) {
-    const f = crear("div", "plano" + (es ? " actual" : "")), b = crear("button", "irPlano");
-    f.dataset.p = d === base ? p : -1;
+  function fila(d, p, x) {
+    const f = crear("div", "plano"), b = crear("button", "irPlano"), n = crear("i", "ventana");
+    f.dataset.hoja = `${d.id}|${p}`;
     b.append(crear("b", x.codigo ? "" : "sin", x.codigo || `Hoja ${p + 1}`), crear("small", "", senas(x) || (!d.hojas[p] ? "…" : d.hojas[p].t.length ? "Sin título" : "Sin texto que leer (imagen o letras dibujadas)")));
-    b.title = d === base ? "Ir a esta hoja" : "Ver esta hoja al lado";
-    b.onclick = () => { if (d === base) v.irA(p); else mostrar(d, p); if (v.movil) $("cerrarLateral").click(); };
-    f.append(b, boton("lapiz", "Cambiar el código", () => {
+    b.onclick = () => abrirEn(1, d, p);
+    f.codigo = () => {
       const i = crear("input");
       i.value = x.codigo; i.maxLength = 60; i.placeholder = "A-101"; i.setAttribute("aria-label", "Código de la hoja");
       const listo = (si) => {
@@ -835,18 +1059,27 @@ export function crearConjunto(v) {
       i.onblur = () => listo(true);
       f.replaceChildren(i);
       i.focus(); i.select();
-    }));
-    if (d === base) f.append(boton("dividir", "Ver al lado", () => { mostrar(d, p); if (v.movil) $("cerrarLateral").click(); }));
+    };
+    f.append(b, n, boton("lapiz", "Cambiar el código", f.codigo), boton("ventana2", "Abrir en la ventana 2", () => abrirEn(2, d, p)));
+    conMenu(f, d, p);
     return f;
   }
-  let marcada = -1;
+  let marcada = "", vista1 = "";
   function marcarHoja() {
     if (!raiz.isConnected) return;
-    const p = v.pagina();
-    if (p === marcada) return;
-    marcada = p;
-    for (const f of filas.querySelectorAll(".plano")) f.classList.toggle("actual", +f.dataset.p === p);
-    filas.querySelector(".plano.actual")?.scrollIntoView({ block: "nearest" });
+    if (!base) return;
+    const uno = v.doc ? `${base.id}|${v.pagina()}` : "", dos = abierto() && L.d ? `${L.d.id}|${L.p}` : "";
+    if (!uno || uno + "/" + dos === marcada) return;
+    marcada = uno + "/" + dos;
+    for (const f of filas.querySelectorAll(".plano")) {
+      const a = f.dataset.hoja === uno, b = f.dataset.hoja === dos, n = f.querySelector(".ventana");
+      f.classList.toggle("actual", a);
+      f.classList.toggle("segunda", b);
+      f.querySelector(".irPlano")?.setAttribute("aria-current", a ? "page" : "false");
+      // En qué ventana está, cuando hay dos.
+      if (n) { n.textContent = dos ? [a && 1, b && 2].filter(Boolean).join(" y ") : ""; n.title = n.textContent ? `En la ventana ${n.textContent}` : ""; }
+    }
+    if (uno !== vista1) { vista1 = uno; filas.querySelector(".plano.actual")?.scrollIntoView({ block: "nearest" }); }
   }
   function verPlanos() { v.verPestana("planos"); }
 
@@ -900,13 +1133,13 @@ export function crearConjunto(v) {
   $("verRefs").setAttribute("aria-pressed", String(activo));
 
   return {
-    principal, vaciar, anadir, elegirMas, cerrarLado, dividir, buscarEnTodos, poner, verPlanos,
+    principal, vaciar, anadir, elegirMas, cerrarLado: quitarLado, dividir, paso, atras, adelante, abrirEn, buscarEnTodos, poner, verPlanos,
     get activo() { return activo; },
     get abierto() { return abierto(); },
     /** El plano se ha guardado encima: el archivo de antes ya no se puede leer. */
     guardado(archivo) { if (base) { base.archivo = archivo; soltar(base); } },
     /** Lista de planos, dentro del panel lateral. */
-    planos(caja) { caja.replaceChildren(raiz); marcada = -1; lista(); leerTodo(); },
+    planos(caja) { caja.replaceChildren(raiz); marcada = vista1 = ""; lista(); leerTodo(); adelantar(); },
     /** Referencia o texto en (x, y) de la vista principal. */
     en(x, y) {
       if (!activo || !base || !v.doc) return null;
@@ -915,7 +1148,7 @@ export function crearConjunto(v) {
     },
     tocar: seguir,
     /** Un enlace del propio PDF a otra de sus hojas. */
-    alLado(hoja, tactil) { if (tactil) sinClic(); mostrar(base, hoja); },
+    alLado(hoja, tactil) { if (tactil) sinClic(); paso(); mostrar(base, hoja); },
     pintar(c) {
       if (!base || !v.doc) return;
       if (vistaDe !== v.vista) { // girada, o con otras capas
@@ -925,6 +1158,7 @@ export function crearConjunto(v) {
       }
       marcarHoja();
       if (abierto() && L.d === base) verAnotaciones();
+      if (foco1 && !resaltar(c, foco1, (pt) => v.aPantalla(foco1.p, pt), v.dpr, v.redibujar)) foco1 = null;
       if (!activo) return;
       const [a, b] = v.visibles();
       for (let p = a; p <= b; p++) marcar(c, referenciasDe(base, p), (pt) => v.aPantalla(p, pt), v.dpr);
@@ -932,7 +1166,7 @@ export function crearConjunto(v) {
     // Para las pruebas.
     enPantalla: (pt) => aPantalla(pt),
     textoDe(q) { const h = L.d?.hojas[L.p], i = h ? R.lineaEn(h, medio(q)) : -1; return i < 0 ? null : h.t[i]; },
-    estado: () => ({ docs: docs.map((d) => ({ nombre: d.nombre, n: d.n, fichas: d.fichas, motor: !!d.motor, enlaces: propias(d).enlaces ?? [] })), base: docs.indexOf(base), leyendo, L: { ...L, d: docs.indexOf(L.d) }, refs: (i, p) => referenciasDe(docs[i], p) }),
+    estado: () => ({ docs: docs.map((d) => ({ nombre: d.nombre, n: d.n, fichas: d.fichas, motor: !!d.motor, enlaces: propias(d).enlaces ?? [] })), base: docs.indexOf(base), leyendo, L: { ...L, d: docs.indexOf(L.d) }, refs: (i, p) => referenciasDe(docs[i], p), pasos: pasos.length, luego: luego.length, minis: minis.size, foco1 }),
   };
   // Lo que se dibuja en la vista principal se ve también al lado, sin repintar a cada fotograma.
   function verAnotaciones() {

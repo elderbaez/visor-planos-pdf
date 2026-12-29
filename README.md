@@ -24,8 +24,14 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   «ARQ-28_V01…»), la hoja responde a los dos. Se detecta sola al comparar las hojas del conjunto, también con un PDF por hoja.
 - **Comentarios de revisión**: el texto de las notas y sellos puestos encima del plano también se busca, se copia y se enlaza.
 - **Pantalla dividida** (`Mayús+B`): dos planos con su propio zoom, uno al lado del otro (o encima, en vertical y en el
-  teléfono). Dentro también se siguen referencias, con un botón para volver; «Cambiar los lados» pasa ese plano a la
+  teléfono). «Cambiar los lados» pasa ese plano a la
   vista principal para medir y anotar.
+- **Ventana 1 y ventana 2**: elegir una hoja en «Planos» la abre en la principal (la 1), y los enlaces que se tocan en ella
+  se abren al lado (la 2). Si el enlace se toca en la 2, ese plano pasa a la 1 y el enlazado queda en la 2. Con clic derecho
+  en la lista (o dejando el dedo puesto) se elige la ventana. Las flechas de la cabecera (`Alt+←` y `Alt+→`, o los botones
+  del ratón) vuelven por donde se ha venido, con las dos ventanas como estaban.
+- **Miniaturas**: al pasar el puntero por una hoja de la lista, o por un resultado de texto, sale su dibujo; en los
+  resultados, con el sitio del texto señalado.
 - **Seleccionar y copiar texto**: herramienta debajo de la flecha (tecla S), y Ctrl+C.
 - Con su icono en la cabecera (en el PC) y en el menú «⋯»: **girar la vista** 90° (sin tocar el PDF), **imprimir la hoja** (Ctrl+P), **guardar la hoja o lo que se
   ve como imagen** PNG, y **comparar con otra revisión** del plano: lo que solo está en este PDF sale en rojo, lo que

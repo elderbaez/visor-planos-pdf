@@ -86,7 +86,7 @@ select { background: var(--barra); }
 #estado .flecha { width: 16px; min-width: 16px; padding: 0; display: grid; place-items: center; color: var(--suave); }
 #estado .flecha svg { width: 14px; height: 14px; }
 #escala { margin-right: 8px; }
-#menu { position: fixed; z-index: 5; min-width: 200px; padding: 6px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+#menu { position: fixed; z-index: 25; min-width: 200px; padding: 6px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
 #menu p { margin: 2px 8px 6px; color: var(--suave); font-size: 12px; }
 #menu button { display: block; width: 100%; text-align: left; border-color: transparent; padding-left: 30px; position: relative; }
 #menu button:hover { background: var(--encima); }
@@ -418,6 +418,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
 .planos { display: flex; flex-direction: column; gap: 8px; }
 .planos input { width: 100%; min-width: 0; }
 .planos .nada { margin: 0; }
+.plano, #listaHallar button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .cabPlano { display: flex; align-items: center; gap: 4px; min-height: 32px; margin-top: 6px; padding-left: 8px; font-size: 12px; font-weight: 600; color: var(--suave); }
 .cabPlano span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plano { display: flex; align-items: center; gap: 0; border-radius: 6px; }
@@ -427,11 +428,14 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
 .plano b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .plano b.sin { font-weight: 400; color: var(--suave); }
 .plano.actual b { color: var(--acento); }
+.plano.segunda:not(.actual) { box-shadow: inset 0 0 0 1px var(--linea); }
+.plano .ventana { flex: none; min-width: 20px; margin: 0 4px; padding: 1px 6px; border-radius: 10px; font-style: normal; font-size: 12px; font-weight: 600; text-align: center; color: var(--acento); background: var(--barra); }
+.plano .ventana:empty { display: none; }
 .plano small, .plano b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plano small { font-size: 12px; color: var(--suave); }
 #lateral .plano .ico { flex: none; width: 28px; min-width: 28px; color: var(--suave); }
 .plano .ico svg { width: 18px; height: 18px; }
-@media (hover: hover) and (pointer: fine) { .plano .ico { opacity: 0; } .plano:hover .ico, .plano:focus-within .ico { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { #lateral .plano:not(:hover, :focus-within) .ico { display: none; } .plano:is(:hover, :focus-within) .ventana { display: none; } }
 .piePlanos { display: grid; gap: 6px; margin-top: 6px; }
 .conTexto { display: flex; align-items: center; gap: 8px; padding-left: 8px; font-size: 13px; text-align: left; }
 .conTexto svg { color: var(--suave); }
@@ -481,8 +485,25 @@ body { position: relative; }
 #zoomLado { min-width: 60px; font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) { #lado .ico { width: 38px; height: 38px; min-height: 38px; } #tituloLado, #deLado, #zoomLado { height: 38px; min-height: 38px; } }
 /* Con la mitad de la pantalla, la cabecera se queda con lo imprescindible (lo demás, en «⋯»). */
+body:not(.ladoEntero) #atrasLado { display: none; }
+#pasos { flex: none; display: flex; }
+#pasos[hidden] { display: none; }
+/* Miniatura de una hoja, al pasar por encima en una lista. */
+#mini { position: fixed; z-index: 21; padding: 6px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); pointer-events: none; }
+#mini[hidden] { display: none; }
+#lienzoMini { display: block; border-radius: 6px; background: #fff; }
+#mini.cargando #lienzoMini { opacity: .5; animation: latir 1s ease-in-out infinite alternate; }
+@keyframes latir { to { opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { #mini.cargando #lienzoMini { animation: none; } }
+#rotuloMini { display: grid; width: 0; min-width: 100%; margin: 6px 0 0; padding: 0 4px 2px; font-size: 13px; }
+#rotuloMini > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rotuloMini span:empty { display: none; }
+#rotuloMini b { font-weight: 600; }
+#rotuloMini small { font-size: 12px; color: var(--suave); }
 .estrecho #barra .extras, .estrecho #verTiempos, .estrecho #nombre { display: none; }
 .estrecho #controles { padding-left: 4px; }
+/* (la de al lado se cierra con su aspa, y se avanza con Alt+→) */
+.minimo :is(#adelante, #dividir) { display: none; }
 .muyEstrecho #guardar .txt, .muyEstrecho #ancho, .muyEstrecho #entera, .muyEstrecho #menos, .muyEstrecho #mas { display: none; }
 .muyEstrecho #ayudas { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .muyEstrecho #ayudas > * { flex: none; }
@@ -505,7 +526,7 @@ body { position: relative; }
 #listaHallar small { overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--suave); }
 #listaHallar i { flex: none; padding: 2px 8px; border-radius: 10px; font-style: normal; font-size: 12px; color: var(--acento); background: var(--activo); }
 @media (max-width: 760px) {
-  #verRefs, #dividir { display: none; }
+  #verRefs, #dividir, #adelante { display: none; }
   #lateral { width: min(300px, 85%); }
   .ladoAbajo #lateral { position: fixed; top: 0; bottom: 0; z-index: 8; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   #hallazgos { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-height: 62vh; }

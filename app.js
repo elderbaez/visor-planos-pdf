@@ -1,8 +1,8 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=36";
-import { crearBuscador } from "./buscar.js?v=36";
-import { crearExtras } from "./extras.js?v=36";
-import { crearConjunto } from "./conjunto.js?v=36";
+import { crearHerramientas } from "./herramientas.js?v=37";
+import { crearBuscador } from "./buscar.js?v=37";
+import { crearExtras } from "./extras.js?v=37";
+import { crearConjunto } from "./conjunto.js?v=37";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -24,7 +24,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=36";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=37";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -69,7 +69,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=36", { type: "module" });
+  const w = new Worker("worker.js?v=37", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() }, avisan = new WeakSet();
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -185,19 +185,21 @@ async function pintarHojaEntera(p, s, paso) {
   return c;
 }
 
-/** `mango`: el archivo en el disco (FileSystemFileHandle), si el navegador lo da: permite guardar encima. */
-async function abrirArchivo(enDisco, clave = "", mango = null) {
+/** `mango`: el archivo en el disco (FileSystemFileHandle), si el navegador lo da: permite guardar encima.
+ *  `desde`, al cambiar de plano dentro del conjunto: { p, bmp, modo }, la hoja, una imagen suya
+ *  que enseñar mientras se pinta y cómo encajarla. */
+async function abrirArchivo(enDisco, clave = "", mango = null, desde = null) {
   cerrar();
   const s = sesion;
   // Un PDF que se guardó encima se abre sin las anotaciones añadidas: se siguen editando.
   const archivo = await herr.original(enDisco);
-  if (s !== sesion) return;
+  if (s !== sesion) return void desde?.bmp?.close();
   for (const k in medidas) delete medidas[k];
   medidas.inicio = performance.now();
   $("inicio").hidden = true;
   $("nombre").textContent = archivo.name;
   document.title = archivo.name;
-  avisar("Abriendo…");
+  if (!desde?.bmp) avisar("Abriendo…");
   let mod;
   try { mod = await modulo; } catch (e) { volverAlInicio(); return sinMotor(e); }
   if (s !== sesion) return;
@@ -234,10 +236,14 @@ async function abrirArchivo(enDisco, clave = "", mango = null) {
   document.body.classList.add("conDoc");
   herr.abrir(archivo);
   $("total").textContent = "/ " + n.toLocaleString("es");
-  modo = "ancho";
-  ajustar(0);
+  modo = desde ? desde.modo || "entera" : "ancho";
+  const p0 = desde && desde.p < n ? desde.p : 0;
+  // (sin «finas», para que la vista previa de verdad se pida igual)
+  if (desde?.bmp) previas.set(p0, { bmp: desde.bmp });
+  ajustar(p0);
   // El resto de copias se abre mientras la primera ya está pintando.
-  const total = cuantosWorkers(archivo.size);
+  // (con otro plano al lado, se le deja algo del procesador)
+  const total = Math.max(1, cuantosWorkers(archivo.size) - (desde && conj.abierto ? 2 : 0));
   for (let i = 1; i < total; i++) {
     const e = crearWorker();
     equipo.push(e);
@@ -697,6 +703,9 @@ const api = {
   get cam() { return cam; },
   get dpr() { return dpr; },
   get W() { return W; },
+  get modo() { return modo; },
+  /** ¿Está ya pintado lo que se ve? */
+  get quieto() { return !!doc && !enCurso.size; },
   get finas() { return finas; },
   giro: (p) => (doc.cajas[p * 5 + 4] * Math.PI) / 180,
   tam: (p) => [doc.tam[p * 2], doc.tam[p * 2 + 1]],
@@ -1018,6 +1027,7 @@ $("pagina").addEventListener("keydown", (e) => {
 addEventListener("keydown", (e) => {
   const c = e.ctrlKey || e.metaKey;
   if (c && e.key.toLowerCase() === "o") { e.preventDefault(); return elegir(); }
+  if (e.altKey && !c && doc && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !document.querySelector("dialog[open]")) { e.preventDefault(); return e.key === "ArrowLeft" ? conj.atras() : conj.adelante(); }
   if (c && e.shiftKey && e.key.toLowerCase() === "f" && doc) { e.preventDefault(); return conj.buscarEnTodos(); }
   if (c && e.key.toLowerCase() === "f" && doc) { e.preventDefault(); return buscador.abrir(); }
   if (c && e.key.toLowerCase() === "c" && doc && extras.copiar()) { e.preventDefault(); return; }
@@ -1041,6 +1051,8 @@ addEventListener("keydown", (e) => {
   if (f) { e.preventDefault(); f(); }
 });
 addEventListener("keyup", (e) => { if (e.key === " ") espacio = false; });
+// Los botones de atrás y adelante del ratón.
+addEventListener("mouseup", (e) => { if (doc && (e.button === 3 || e.button === 4)) { e.preventDefault(); if (e.button === 3) conj.atras(); else conj.adelante(); } });
 
 // ---------- Atajos de teclado ----------
 
@@ -1070,7 +1082,7 @@ function verAtajos() {
   const grupos = [
     ["Archivo", [["Abrir un PDF", "Ctrl+O"], ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Guardar una copia", "Ctrl+Mayús+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
     ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
-    ["Conjunto de planos", [["Referencias entre planos", "Mayús+L"], ["Pantalla dividida", "Mayús+B"], ["Buscar en todos los planos", "Ctrl+Mayús+F"], ["En la vista de al lado: volver", "Retroceso"], ["Hoja anterior / siguiente", "Re Pág / Av Pág"], ["Cerrarla", "Esc"]]],
+    ["Conjunto de planos", [["Referencias entre planos", "Mayús+L"], ["Pantalla dividida", "Mayús+B"], ["Buscar en todos los planos", "Ctrl+Mayús+F"], ["Volver / avanzar", "Alt+← / Alt+→"], ["Hoja anterior / siguiente", "Re Pág / Av Pág"], ["Cerrarla", "Esc"]]],
     ["Herramientas", herr.atajos()],
     ["Al dibujar", [["Terminar", "Intro"], ["Cancelar o soltar", "Esc"], ["Quitar el último punto", "Retroceso / U"], ["Cerrar la figura", "C"], ["Lado curvo (áreas, recorridos y polilíneas)", "Q"], ["Medida escrita", "3,5 · 3,5<45 · 4x3"], ["Solo horizontal o vertical (mantener)", "Mayús"], ["Sin imán (mantener)", "Alt"], ["Medidas de cada tramo", "Mayús+C"], ["Cota desplazada", "Mayús+D"], ["Deshacer / rehacer", "Ctrl+Z / Ctrl+Y"], ["Borrar lo seleccionado", "Supr"], ["Editar el texto seleccionado", "Intro"]]],
     ["Seleccionar y copiar", [["Añadir o quitar de la selección", "Mayús+Clic"], ["Seleccionar con un recuadro", "Mayús+Arrastrar"], ["Seleccionar toda la hoja", "Ctrl+A"], ["Copiar / cortar / pegar", "Ctrl+C / Ctrl+X / Ctrl+V"], ["Duplicar", "Ctrl+D"], ["Pegar una foto copiada", "Ctrl+V"], ["Observaciones, o comentar lo elegido", "Mayús+O"]]],

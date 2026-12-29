@@ -1,6 +1,6 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=36";
-import { crearInforme, encuadre } from "./informe.js?v=36";
+import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=37";
+import { crearInforme, encuadre } from "./informe.js?v=37";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -126,6 +126,9 @@ const ICONOS = {
   vista: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
   referencias: '<path d="M10 14a3.8 3.8 0 0 0 5.400 0l2.800-2.800a3.820 3.820 0 0 0-5.400-5.400L11.500 7.100"/><path d="M14 10a3.800 3.800 0 0 0-5.400 0l-2.800 2.800a3.820 3.820 0 0 0 5.400 5.400l1.300-1.300"/>',
   dividir: '<rect x="3.500" y="4.500" width="17" height="15" rx="1.500"/><path d="M12 4.500v15M15 10.500l1.700 1.500-1.700 1.500"/>',
+  ventana1: '<rect x="3.500" y="4.500" width="17" height="15" rx="1.500"/><path d="M13 4.500v15M7 10.500l1.700-1.200v5.700"/>',
+  ventana2: '<rect x="3.500" y="4.500" width="17" height="15" rx="1.500"/><path d="M11 4.500v15M14 10.500a1.500 1.500 0 1 1 2.700 1L14 15h3"/>',
+  adelante: '<path d="M13.500 6l6 6-6 6M19.500 12h-15"/>',
   cambiar: '<path d="M7.500 5L4 8.500 7.500 12M4 8.500h13M16.500 12l3.500 3.500-3.500 3.500M20 15.500H7"/>',
   atras: '<path d="M10.500 6l-6 6 6 6M4.500 12h15"/>',
   fijar: '<path d="M9 4h6M10 4v6l-2.500 3.500h9L14 10V4M12 13.500V20"/>',
@@ -202,12 +205,16 @@ export function crearHerramientas(v) {
 
   // ---------- Documento, historial y autoguardado ----------
 
+  // Lo que se podía deshacer en cada plano: con varios abiertos se va y se vuelve entre ellos.
+  const historias = new Map();
   function abrir(archivo) {
+    if (clave) historias.set(clave, { lista, pasado, futuro });
     clave = archivo.claveDoc ?? `doc:${archivo.name}:${archivo.size}`;
     const g = leer(clave, null);
     lista = g?.lista ?? [];
     escalas = g?.escalas ?? {};
-    pasado = []; futuro = [];
+    const h = historias.get(clave), sigue = h && JSON.stringify(h.lista) === JSON.stringify(lista);
+    pasado = sigue ? h.pasado : []; futuro = sigue ? h.futuro : [];
     cerrarNota();
     solo(null);
     curso = cursor = gesto = null;
@@ -218,7 +225,7 @@ export function crearHerramientas(v) {
     detectando = new Map();
     id = lista.reduce((m, a) => Math.max(m, a.id), 0) + 1;
     elegir("mano");
-    if (lista.length) v.avisar(`Recuperadas ${lista.length} anotaciones de la última vez.`, 4000);
+    if (lista.length && !h) v.avisar(`Recuperadas ${lista.length} anotaciones de la última vez.`, 4000);
     if (enEspera) { const t = enEspera; enEspera = null; recibir(t); } // el trabajo que se importó antes de abrir el plano
   }
 
@@ -2625,8 +2632,8 @@ export function crearHerramientas(v) {
   // Menús de las flechitas: tipos de punto del imán y ángulo del polar.
   let menuDe = null;
   function cerrarMenu() { $("menu").hidden = true; menuDe?.setAttribute("aria-expanded", "false"); menuDe = null; }
-  function abrirMenu(b, titulo, filas) {
-    if (menuDe === b) return cerrarMenu();
+  function abrirMenu(b, titulo, filas, punto = null) {
+    if (menuDe === b && !punto) return cerrarMenu();
     cerrarMenu();
     menuDe = b;
     b.setAttribute("aria-expanded", "true");
@@ -2644,6 +2651,12 @@ export function crearHerramientas(v) {
     m.hidden = false;
     const r = b.getBoundingClientRect();
     m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, r.right - m.offsetWidth)) + "px";
+    if (punto) { // donde se ha hecho clic
+      m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, punto[0])) + "px";
+      m.style.top = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, punto[1])) + "px";
+      m.style.bottom = "auto";
+      return;
+    }
     // Hacia arriba desde la barra de abajo; hacia abajo desde la de arriba.
     const abajo = r.top < innerHeight / 2;
     m.style.top = abajo ? r.bottom + 6 + "px" : "auto";

@@ -10,14 +10,18 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=36">
-<script src="arranque.js?v=36"></script>
+<link rel="stylesheet" href="estilos.css?v=37">
+<script src="arranque.js?v=37"></script>
 </head>
 <body>
 <header id="barra">
   <div id="islaIzq" class="isla">
     <button id="abrir" class="principal" title="Abrir PDF (Ctrl+O)" data-icono="abrir"><span class="txt">Abrir PDF</span></button>
     <div id="accesos" hidden>
+      <span id="pasos" class="grupo" hidden>
+        <button id="atras" class="ico" data-icono="atras" aria-label="Volver al plano de antes" title="Volver al plano de antes (Alt+←)"></button>
+        <button id="adelante" class="ico" data-icono="adelante" aria-label="Avanzar" title="Avanzar (Alt+→)"></button>
+      </span>
       <i class="separa"></i>
       <button id="verLateral" class="ico" aria-pressed="false" aria-label="Hojas, índice y capas" title="Hojas, índice y capas (Mayús+H)" data-icono="lateral"></button>
       <button id="verPanel" class="ico" data-icono="verPanel" aria-pressed="false" title="Mediciones y observaciones (M)" aria-label="Mediciones y observaciones"></button>
@@ -176,7 +180,7 @@
   <div id="vistaLado"><canvas id="lienzoLado" tabindex="0" aria-label="Plano de al lado"></canvas></div>
   <div id="cabezaLado">
     <div class="isla">
-      <button id="atrasLado" class="ico" data-icono="atras" aria-label="Volver" title="Volver a lo de antes (Retroceso)" hidden></button>
+      <button id="atrasLado" class="ico" data-icono="atras" aria-label="Volver" title="Volver al plano de antes (Alt+←)"></button>
       <button id="tituloLado"></button>
       <button id="anteriorLado" class="ico" data-icono="anterior" aria-label="Hoja anterior" title="Hoja anterior (Re Pág)"></button>
       <button id="siguienteLado" class="ico" data-icono="siguiente" aria-label="Hoja siguiente" title="Hoja siguiente (Av Pág)"></button>
@@ -206,6 +210,7 @@
   <p id="cuentaHallar" aria-live="polite"></p>
   <ul id="listaHallar"></ul>
 </div>
+<div id="mini" aria-hidden="true" hidden><canvas id="lienzoMini"></canvas><p id="rotuloMini"></p></div>
 <dialog id="dlgClave">
   <form method="dialog">
     <label for="clave" id="textoClave">Este PDF pide contraseña</label>
@@ -295,6 +300,6 @@
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <input id="archivoFoto" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=36"></script>
+<script type="module" src="app.js?v=37"></script>
 </body>
 </html>

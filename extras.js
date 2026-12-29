@@ -112,7 +112,7 @@ export function crearExtras(v) {
       c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
       b.dataset.i = i;
       b.append(c, crear("span", "", String(i + 1)));
-      b.onclick = () => { v.irA(i); if (MOVIL) verLateral(false); };
+      b.onclick = () => { v.conjunto.paso(); v.irA(i); if (MOVIL) verLateral(false); };
       caja.append(b);
       minis.push(b);
       observador.observe(b);
@@ -174,6 +174,7 @@ export function crearExtras(v) {
       if (/^(https?:|mailto:)/i.test(d.web) && confirm(`¿Abrir este enlace en otra pestaña?\n\n${d.web}`)) window.open(d.web, "_blank", "noopener");
       return;
     }
+    v.conjunto.paso();
     if (d.y == null) return v.irA(d.hoja);
     const [x0, , x1] = v.caja(d.hoja);
     v.mirar(d.hoja, [(x0 + x1) / 2, d.y]);
