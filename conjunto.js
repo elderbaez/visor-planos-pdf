@@ -1,7 +1,7 @@
 // Conjunto de planos: varios PDF que se leen juntos. Reconoce el código de cada hoja
 // y las referencias entre ellas, y las enseña en una segunda vista, al lado del plano.
-import { icono } from "./herramientas.js?v=35";
-import * as R from "./referencias.js?v=35";
+import { icono } from "./herramientas.js?v=36";
+import * as R from "./referencias.js?v=36";
 
 const $ = (id) => document.getElementById(id);
 const cota = (v, a, b) => Math.min(b, Math.max(a, v));
