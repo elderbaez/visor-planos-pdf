@@ -1,11 +1,11 @@
 // Worker que lee el texto de una imagen (OCR con Tesseract). Recibe trozos de
 // hoja ya pintados y devuelve los renglones, con la caja de cada palabra.
 import { createOCREngine, layoutFlags } from "./ocr/tesseract-wasm-0.11.0.js";
-import { limpiar, renglones } from "./limpiar.js?v=42";
-import { filas, recorte } from "./girados.js?v=42";
-import { esDiametro, diametros, juntar } from "./signos.js?v=42";
+import { limpiar, renglones } from "./limpiar.js?v=43";
+import { filas, recorte } from "./girados.js?v=43";
+import { esDiametro, diametros, juntar } from "./signos.js?v=43";
 
-let motor = null;
+let motor = null, wasm = null;
 
 /** La imagen girada `k` cuartos de vuelta a la derecha. */
 function girar(px, w, h, k) {
@@ -182,8 +182,11 @@ function leer({ px, w, h, giro, ppp }) {
 
 self.onmessage = async ({ data }) => {
   try {
-    if (data.wasm) {
-      motor = await createOCREngine({ wasmBinary: data.wasm });
+    if (data.modelo) {
+      // Uno por idioma: el que ya sabe uno no aprende otro. (Y solo uno a la vez, que ocupan.)
+      motor?.destroy();
+      motor = null;
+      motor = await createOCREngine({ wasmBinary: (wasm = data.wasm ?? wasm) });
       motor.loadModel(new Uint8Array(data.modelo));
       return self.postMessage({ listo: true });
     }

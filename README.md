@@ -29,8 +29,9 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Reconocer texto (OCR)** de hojas escaneadas (`Mayús+T`, o el aviso que sale al abrirlas): de la hoja, del documento o
   de todos los planos. Va por detrás, dice por dónde va y se puede parar. Lo leído sirve para buscar, seleccionar y
   copiar, para los códigos y referencias entre planos y para leer la escala; se recuerda en ese navegador y va, invisible,
-  dentro del PDF guardado, para que otros programas también lo encuentren. Todo pasa en el equipo, en español, y el
-  lector (unos 4 MB) solo se carga la primera vez que se usa. En un PC normal tarda alrededor de 1 segundo por hoja A4, 5 por
+  dentro del PDF guardado, para que otros programas también lo encuentren. Todo pasa en el equipo, y el
+  lector (unos 4 MB) solo se carga la primera vez que se usa. Lee en español o en portugués: reconoce solo cuál es (el
+  portugués, 2 MB más, solo se carga si aparece). En un PC normal tarda alrededor de 1 segundo por hoja A4, 5 por
   un A1 y 12 por un A0. Lee casi todo lo que está derecho y nítido, y también lo escrito en vertical o inclinado (cotas,
   ejes, textos a lo largo de un muro), con el signo Ø. Se le escapan las cotas que una línea cruza o toca, las letras sueltas
   de lado, los textos diminutos y lo escrito a mano: conviene comprobar lo importante.

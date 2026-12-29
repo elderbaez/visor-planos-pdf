@@ -2,11 +2,11 @@
 // aplicación. La página se pide primero a la red (así llegan las versiones
 // nuevas) y, si no hay conexión o tarda, sale de la copia. Lo que lleva ?v=
 // (no cambia nunca), las fuentes y los iconos salen de la copia.
-const V = "?v=42";
+const V = "?v=43";
 const CACHE = "visor-planos";
 const BASE = [
   "./", "manifest.webmanifest", "iconos/icono-32.png", "iconos/icono-192.png",
-  ...["estilos.css", "arranque.js", "app.js", "herramientas.js", "geometria.js", "informe.js", "buscar.js", "extras.js", "conjunto.js", "carpetas.js", "seguido.js", "rapido.js", "ocr.js", "lector.js", "limpiar.js", "girados.js", "signos.js", "referencias.js", "worker.js", "motor.js", "motor.wasm"].map((f) => f + V),
+  ...["estilos.css", "arranque.js", "app.js", "herramientas.js", "geometria.js", "informe.js", "buscar.js", "extras.js", "conjunto.js", "carpetas.js", "seguido.js", "rapido.js", "ocr.js", "lector.js", "limpiar.js", "girados.js", "signos.js", "idioma.js", "referencias.js", "worker.js", "motor.js", "motor.wasm"].map((f) => f + V),
 ];
 
 self.addEventListener("install", (e) => {

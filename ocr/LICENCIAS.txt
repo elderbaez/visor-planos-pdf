@@ -32,7 +32,7 @@ Incluye Tesseract OCR (https://github.com/tesseract-ocr/tesseract, licencia Apac
 Leptonica (http://www.leptonica.org, licencia BSD de 2 cláusulas) y Comlink
 (https://github.com/GoogleChromeLabs/comlink, licencia Apache 2.0).
 
-spa.traineddata: modelo de español de tessdata_fast, sin cambios.
+spa.traineddata y por.traineddata: modelos de español y portugués de tessdata_fast, sin cambios.
 https://github.com/tesseract-ocr/tessdata_fast (licencia Apache 2.0)
 
 Licencia Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0

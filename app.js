@@ -1,12 +1,12 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=42";
-import { crearBuscador } from "./buscar.js?v=42";
-import { crearExtras } from "./extras.js?v=42";
-import { crearConjunto } from "./conjunto.js?v=42";
-import { deCarpetas, deLista, esPdf, ordenar } from "./carpetas.js?v=42";
-import { crearSeguido } from "./seguido.js?v=42";
-import { crearOcr } from "./ocr.js?v=42";
-import { empezar as empezarRapido } from "./rapido.js?v=42";
+import { crearHerramientas } from "./herramientas.js?v=43";
+import { crearBuscador } from "./buscar.js?v=43";
+import { crearExtras } from "./extras.js?v=43";
+import { crearConjunto } from "./conjunto.js?v=43";
+import { deCarpetas, deLista, esPdf, ordenar } from "./carpetas.js?v=43";
+import { crearSeguido } from "./seguido.js?v=43";
+import { crearOcr } from "./ocr.js?v=43";
+import { empezar as empezarRapido } from "./rapido.js?v=43";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -28,7 +28,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=42";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=43";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -73,7 +73,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=42", { type: "module" });
+  const w = new Worker("worker.js?v=43", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() }, avisan = new WeakSet();
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);

@@ -2,10 +2,10 @@
 // Se lee en este equipo, por trozos y en segundo plano. Lo leído se le da al motor como si fuera
 // texto del PDF: así se busca, se copia y sirve para las referencias entre planos. Queda guardado
 // en el navegador y, al guardar el PDF, va dentro (invisible).
+import { idiomaDe } from "./idioma.js?v=43";
 
 const $ = (id) => document.getElementById(id);
 const poco = (a) => a.letras < 60 && (a.imagen > 0.5 || (a.letras < 8 && (a.imagen > 0.25 || a.trazos > 400)));
-const MODELO = "ocr/spa.traineddata";
 
 /** `v`, el visor (app.js); `c`, el conjunto por dentro (conjunto.js). */
 export function crearOcr(v, c) {
@@ -13,9 +13,18 @@ export function crearOcr(v, c) {
 
   let base = null;
   const abrirBase = () => (base ??= new Promise((ok, mal) => {
-    // (2: desde que se leen los textos inclinados. Lo leído antes se olvida, para que se vuelva a ofrecer.)
-    const r = indexedDB.open("visor-ocr", 2);
-    r.onupgradeneeded = () => { if (r.result.objectStoreNames.contains("hojas")) r.result.deleteObjectStore("hojas"); r.result.createObjectStore("hojas"); };
+    // Lo que una versión nueva leería mejor se olvida, para que se vuelva a ofrecer.
+    // (2: los textos inclinados, así que todo. 3: el portugués, así que solo lo que lo esté.)
+    const r = indexedDB.open("visor-ocr", 3);
+    r.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion === 2) {
+        const q = r.transaction.objectStore("hojas").openCursor();
+        q.onsuccess = () => { const x = q.result; if (!x) return; if (idiomaDe([x.value]) === "por") x.delete(); x.continue(); };
+        return;
+      }
+      if (oldVersion) r.result.deleteObjectStore("hojas");
+      r.result.createObjectStore("hojas");
+    };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => mal(r.error);
   }));
@@ -52,6 +61,8 @@ export function crearOcr(v, c) {
 
   const CUANTOS = v.movil || v.tableta ? 1 : Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
   let lectores = [], piezas = null, relojSoltar = 0;
+  const modelos = {}; // lo que hay que saber de cada idioma: el portugués solo se trae si hace falta
+  const modeloDe = (k) => (modelos[k] ??= traer(`ocr/${k}.traineddata`).catch((e) => { delete modelos[k]; throw e; }));
   const esperan = [];
   async function traer(f) {
     const r = await fetch(new URL(f, import.meta.url));
@@ -61,17 +72,18 @@ export function crearOcr(v, c) {
   async function preparar() {
     clearTimeout(relojSoltar);
     if (lectores.length) return;
-    piezas ??= import("./ocr/tesseract-wasm-0.11.0.js").then(({ supportsFastBuild }) => Promise.all([traer(supportsFastBuild() ? "ocr/tesseract-core.wasm" : "ocr/tesseract-core-fallback.wasm"), traer(MODELO)]));
+    piezas ??= import("./ocr/tesseract-wasm-0.11.0.js").then(({ supportsFastBuild }) => Promise.all([traer(supportsFastBuild() ? "ocr/tesseract-core.wasm" : "ocr/tesseract-core-fallback.wasm"), modeloDe("spa")]));
     let wasm, modelo;
     try { [wasm, modelo] = await piezas; } catch (e) { piezas = null; throw e; }
     lectores = Array.from({ length: CUANTOS }, () => {
-      const w = new Worker("lector.js?v=42", { type: "module" }), l = { libre: true, w };
+      const w = new Worker("lector.js?v=43", { type: "module" }), l = { libre: true, w };
       l.pedir = (m, t = []) => new Promise((ok) => {
         w.onmessage = ({ data }) => ok(data);
         w.onerror = (e) => ok({ error: e.message || "El lector se ha parado" });
         w.postMessage(m, t);
       });
       l.abierto = l.pedir({ wasm, modelo });
+      l.idioma = "spa";
       return l;
     });
     const r = await lectores[0].abierto;
@@ -110,22 +122,42 @@ export function crearOcr(v, c) {
     const lado = chica ? (v.movil ? 2400 : 5000) : 1500, solape = 240, T = [];
     for (let y = 0; y < H; y += lado) for (let x = 0; x < W; x += lado) T.push({ x, y, x0: Math.max(0, x - solape), y0: Math.max(0, y - solape), x1: Math.min(W, x + lado + solape), y1: Math.min(H, y + lado + solape) });
     if (d.leido.has(p)) { d.leido.set(p, ""); repartir(d, []); }
-    let hechos = 0;
+    let hechos = 0, idioma = d.idioma ?? "spa", cambia = null, vistos = [];
     async function trozo(t, giro) {
       const l = await coger();
       try {
-        if (tarea?.parar) return null;
+        if (tarea?.parar || cambia) return { ...t, L: [], buenas: 0 };
         await l.abierto;
+        if (l.idioma !== idioma) {
+          const r = await l.pedir({ modelo: await modeloDe(idioma) });
+          l.idioma = r.error ? null : idioma;
+          if (r.error) throw new Error(r.error);
+        }
         const a = t.x1 - t.x0, b = t.y1 - t.y0, r = await alMotor(d, { tipo: "pixeles", pagina: p, zoom: z, x: t.x0, y: t.y0, w: a, h: b, detalle: v.movil ? 0 : v.tableta ? 40 : 100 });
         if (!r.px) return { ...t, L: [], buenas: 0 };
         const s = await l.pedir({ px: r.px, w: a, h: b, giro, ppp: 72 * z }, [r.px]);
         if (s.error) throw new Error(s.error);
+        // Si ya se ve que está en otro idioma, no se sigue con este.
+        if (vistos) { vistos.push(...s.L.flat().map((o) => o.t)); const k = idiomaDe(vistos); if (k && k !== idioma) cambia = k; }
         // Cada palabra, del trozo en que cae su centro (los trozos se pisan para no cortar ninguna).
         const suya = (o) => { const x = (o.q[0][0] + o.q[2][0]) / 2 + t.x0, y = (o.q[0][1] + o.q[2][1]) / 2 + t.y0; return x >= t.x && x < t.x + lado && y >= t.y && y < t.y + lado; };
         return { ...t, buenas: s.buenas, L: s.L.map((l) => l.filter(suya)).filter((l) => l.length) };
       } finally { dejar(l); paso(Math.min(1, ++hechos / T.length)); }
     }
-    let R = await Promise.all(T.map((t) => trozo(t, 0)));
+    let bien = 0; // cómo está puesta la hoja (cuartos de vuelta)
+    /** Todos los trozos; y otra vez, si resulta que está en otro idioma. */
+    async function entera() {
+      hechos = 0; vistos = []; cambia = null;
+      let R = await Promise.all(T.map((t) => trozo(t, bien)));
+      const k = cambia;
+      cambia = vistos = null;
+      if (tarea?.parar || !k) return R;
+      try { await modeloDe(k); } catch (e) { console.warn("Idioma:", e); if (T.length === 1) return R; } // (sin conexión: con el que hay)
+      if (modelos[k]) idioma = d.idioma = k;
+      hechos = 0;
+      return Promise.all(T.map((t) => trozo(t, bien)));
+    }
+    let R = await entera();
     if (tarea?.parar) return null;
     const buenas = (L) => L.reduce((s, r) => s + (r?.buenas ?? 0), 0);
     if (buenas(R) < 8 && R.some((r) => r.L.length)) {
@@ -133,7 +165,7 @@ export function crearOcr(v, c) {
       const M = [...R].sort((a, b) => b.L.length - a.L.length).slice(0, 2), antes = buenas(M);
       let mejor = 0, cuantas = Math.max(4, antes * 2);
       for (const g of [1, 3, 2]) { const n = buenas(await Promise.all(M.map((t) => trozo(t, g)))); if (n >= cuantas) { mejor = g; cuantas = n + 1; } if (n > 25) break; }
-      if (mejor && !tarea?.parar) R = await Promise.all(T.map((t) => trozo(t, mejor)));
+      if (mejor && !tarea?.parar) { bien = mejor; R = await entera(); }
       if (tarea?.parar) return null;
     }
     // Lo que el PDF ya trae como texto (un sello, una nota) no se repite.
