@@ -1,11 +1,12 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=40";
-import { crearBuscador } from "./buscar.js?v=40";
-import { crearExtras } from "./extras.js?v=40";
-import { crearConjunto } from "./conjunto.js?v=40";
-import { deCarpetas, deLista, esPdf, ordenar } from "./carpetas.js?v=40";
-import { crearSeguido } from "./seguido.js?v=40";
-import { empezar as empezarRapido } from "./rapido.js?v=40";
+import { crearHerramientas } from "./herramientas.js?v=41";
+import { crearBuscador } from "./buscar.js?v=41";
+import { crearExtras } from "./extras.js?v=41";
+import { crearConjunto } from "./conjunto.js?v=41";
+import { deCarpetas, deLista, esPdf, ordenar } from "./carpetas.js?v=41";
+import { crearSeguido } from "./seguido.js?v=41";
+import { crearOcr } from "./ocr.js?v=41";
+import { empezar as empezarRapido } from "./rapido.js?v=41";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -27,7 +28,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=40";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=41";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -72,7 +73,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=40", { type: "module" });
+  const w = new Worker("worker.js?v=41", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() }, avisan = new WeakSet();
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -190,7 +191,7 @@ async function pintarHojaEntera(p, s, paso) {
 }
 
 // maxMpx: una foto aérea de 80 Mpx se queda en unos 20 (lo que da su reducción a la mitad).
-const peticionDe = (mod, archivo, clave, { giro, capas } = {}) => ({ tipo: "abrir", modulo: mod, archivo, clave, maxMB: MOVIL ? 64 : TABLETA ? 96 : 384, maxMpx: MOVIL ? 12 : TABLETA ? 24 : 40, textoJunto: MOVIL, ...(giro ? { giro } : null), ...(capas ? { capas } : null) });
+const peticionDe = (mod, archivo, clave, { giro, capas, leido } = {}) => ({ tipo: "abrir", modulo: mod, archivo, clave, maxMB: MOVIL ? 64 : TABLETA ? 96 : 384, maxMpx: MOVIL ? 12 : TABLETA ? 24 : 40, textoJunto: MOVIL, ...(giro ? { giro } : null), ...(capas ? { capas } : null), ...(leido?.size ? { leido: [...leido] } : null) });
 
 /** `mango`: el archivo en el disco (FileSystemFileHandle), si el navegador lo da: permite guardar encima.
  *  `desde`, al cambiar de plano dentro del conjunto: { p, bmp, modo, giro, capas }, la hoja, una imagen suya
@@ -757,11 +758,14 @@ function barraDeEstado() {
   // Pasando por otro plano, su nombre y su hoja, aunque todavía no se haya abierto.
   const otro = leido(), pon = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
   vigilar(otro);
+  ocr.mirar();
   if (document.activeElement !== $("pagina")) $("pagina").value = (otro ? otro.p : paginaActual()) + 1;
   pon("total", "/ " + (otro?.d.n ?? doc.n).toLocaleString("es"));
   pon("nombre", otro?.d.nombre ?? archivoActual.name);
   if (paginaActual() !== hojaVista) { hojaVista = paginaActual(); herr.cambioDeHoja(); }
-  $("zoom").textContent = Math.round((cam.z / CIEN) * 100).toLocaleString("es") + " %";
+  // (Solo si cambia: si se reescribe con el botón apretado, Safari no da el clic.)
+  const cuanto = Math.round((cam.z / CIEN) * 100).toLocaleString("es") + " %";
+  if ($("zoom").textContent !== cuanto) $("zoom").textContent = cuanto;
   const ve = H / cam.z, riel = $("riel"), [a, b] = tramo(), cabe = b - a + 48 / cam.z <= ve;
   riel.hidden = cabe;
   if (!cabe) {
@@ -885,6 +889,11 @@ const api = {
   reabrir: () => disco?.reabrir(),
   menu: (...a) => herr.menu(...a),
   elegirCarpeta: (sumar) => elegirCarpeta(sumar), conCarpetas: CON_CARPETAS,
+  /** Un encargo para todas las copias del motor que tienen este plano abierto. */
+  aTodos(m) { for (const e of [...equipo, ...(geometra ? [geometra] : [])]) e.pedir({ ...m }); },
+  /** Se ha reconocido el texto de esas hojas: lo que dependía de él se vuelve a mirar. */
+  hayTexto(hojas) { herr.releer(hojas); buscador.repetir(hojas); pedirDibujo(); },
+  get ocr() { return ocr; },
   crearWorker, modulo, pedirClave, abrirArchivo, tableta: TABLETA, movil: MOVIL,
   original: (f) => herr.original(f),
   get marcas() { return herr.marcas; },
@@ -930,6 +939,7 @@ const buscador = crearBuscador(api);
 const extras = crearExtras(api);
 const conj = crearConjunto(api);
 const seguido = crearSeguido(api, conj.dentro);
+const ocr = crearOcr(api, conj.dentro);
 function ponerCorrido(si) {
   seguido.poner(si);
   if (doc) { limitar(); pedirDibujo(); }
@@ -1334,6 +1344,7 @@ function atajo(e) {
   if (c && !e.shiftKey && e.key === "ArrowDown") { pasarHoja(1); return true; }
   if (c || e.altKey || e.key.length !== 1) return false;
   const k = (e.shiftKey ? "⇧" : "") + e.key.toLowerCase();
+  if (k === "⇧t") { ocr.estaHoja(); return true; }
   if (k === "⇧g") { extras.girar(-90); return true; }
   const b = $(ATAJOS[k] ?? "");
   // Solo si el botón está a mano: no en un panel o una barra de opciones escondidos.
@@ -1344,7 +1355,7 @@ function atajo(e) {
 /** Lista de atajos, en un diálogo (tecla ? o F1, o el menú «⋯»). */
 function verAtajos() {
   const grupos = [
-    ["Archivo", [["Abrir un PDF, o varios", "Ctrl+O"], ...(CON_CARPETAS ? [["Abrir una carpeta de planos", "Ctrl+Mayús+O"]] : []), ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Guardar una copia", "Ctrl+Mayús+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
+    ["Archivo", [["Abrir un PDF, o varios", "Ctrl+O"], ...(CON_CARPETAS ? [["Abrir una carpeta de planos", "Ctrl+Mayús+O"]] : []), ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Guardar una copia", "Ctrl+Mayús+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"], ["Reconocer el texto de la hoja (escaneada)", "Mayús+T"]]],
     ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Desplazamiento rápido", "Clic del botón central"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
     ["Conjunto de planos", [["Referencias entre planos", "Mayús+L"], ["Pantalla dividida", "Mayús+B"], ["Buscar en todos los planos", "Ctrl+Mayús+F"], ["Volver / avanzar", "Alt+← / Alt+→"], ["Hoja anterior / siguiente", "Re Pág / Av Pág"], ["Cerrarla", "Esc"]]],
     ["Herramientas", herr.atajos()],

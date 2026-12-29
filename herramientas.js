@@ -1,6 +1,6 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=40";
-import { crearInforme, encuadre } from "./informe.js?v=40";
+import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=41";
+import { crearInforme, encuadre } from "./informe.js?v=41";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -101,6 +101,7 @@ const ICONOS = {
   sacar: '<path d="M8 9.500H6v10h12v-10h-2M12 14.500V3.500M8.500 7L12 3.500 15.500 7"/>',
   meter: '<path d="M8 9.500H6v10h12v-10h-2M12 3.500v11M8.500 11l3.500 3.500 3.500-3.500"/>',
   guardar: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 16.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-2.5"/>',
+  leer: '<path d="M4 8V5.5a1.5 1.5 0 0 1 1.5-1.5H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 9.5V8.5h7v1M12 8.5v7M10.5 15.5h3"/>',
   rapido: '<circle cx="12" cy="12" r="1.4"/><path d="M8.5 6.5L12 3l3.5 3.5M8.5 17.5L12 21l3.5-3.5M6.5 8.5L3 12l3.5 3.5M17.5 8.5L21 12l-3.5 3.5"/>',
   carpeta: '<path d="M3.5 10v8A1.5 1.5 0 0 0 5 19.5h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5h-5.5L8.7 8.5H5A1.5 1.5 0 0 0 3.5 10z"/><path d="M7 5.5A1.5 1.5 0 0 1 8.3 4.5h3.4l1.8 2H19A1.5 1.5 0 0 1 20.5 8v6a1.5 1.5 0 0 1-.6 1.2"/>',
   lateral: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/>',
@@ -329,6 +330,9 @@ export function crearHerramientas(v) {
   // ---------- Escala ----------
 
   const escalaDe = (p) => escalas[p] ?? escalas.todas ?? PAPEL;
+
+  /** Hay texto nuevo en esas hojas: puede que ahora se lea su escala. */
+  function releer(P) { for (const p of P) detectando.delete(p); if (P.includes(v.pagina()) && ["medir", "dibujar"].includes(T[herr].clase)) detectar(v.pagina()); }
 
   async function detectar(p) {
     if (detectando.has(p)) return;
@@ -1933,7 +1937,7 @@ export function crearHerramientas(v) {
   const guardar = v.atar(async (copia = false) => {
     if (!v.doc || guardando) return;
     if (curso) terminar();
-    if (!lista.length && (copia || !v.conMarcas)) return v.avisar("Todavía no hay anotaciones que guardar.", 4000);
+    if (!lista.length && !v.ocr.enLote() && (copia || !v.conMarcas)) return v.avisar("Todavía no hay anotaciones que guardar.", 4000);
     guardando = true;
     try { await guardarYa(copia); } finally { guardando = false; }
   });
@@ -1943,9 +1947,10 @@ export function crearHerramientas(v) {
     if (encima && !(await v.permisoGuardar())) { encima = false; porque = "Sin permiso para guardar en el archivo: se ha descargado una copia."; }
     v.avisar("Guardando…");
     const sinFoto = (await Promise.all(lista.filter((a) => a.foto).map((a) => pedirFoto(a.foto)))).filter((f) => !f).length;
-    const r = lista.length ? await v.geo({ tipo: "anotar", lote: enLote() }) : { cola: null };
+    const lote = [lista.length ? enLote() : "", v.ocr.enLote()].filter(Boolean).join("\n");
+    const r = lote ? await v.geo({ tipo: "anotar", lote }) : { cola: null };
     if (v.doc !== doc) return;
-    if (lista.length && !r.cola) {
+    if (lote && !r.cola) {
       return v.avisar(/cifrad/i.test(r.error ?? "")
         ? "Este PDF está protegido y no admite anotaciones dentro. Las mediciones sí se pueden exportar a Excel."
         : `No se pudo guardar. ${r.error ?? ""}`, 9000);
@@ -1968,7 +1973,7 @@ export function crearHerramientas(v) {
     }
     // El original no se toca: las anotaciones van añadidas al final.
     descargar(new Blob([v.archivo, r.cola], { type: "application/pdf" }), "-anotado.pdf");
-    v.avisar((porque || "PDF descargado con las anotaciones.") + falta, porque || falta ? 9000 : 5000);
+    v.avisar((porque || (lista.length ? "PDF descargado con las anotaciones." : "PDF descargado con el texto reconocido.")) + falta, porque || falta ? 9000 : 5000);
   }
 
   const mediciones = () => lista.filter((a) => NOMBRE[a.tipo]).sort((a, b) => a.pag - b.pag);
@@ -2487,6 +2492,7 @@ export function crearHerramientas(v) {
     // En la barra del costado, el grupo se abre a la derecha del botón.
     if (!estrecha()) {
       const r = botonesG[i].getBoundingClientRect(), m = $("menu");
+      m.style.maxHeight = "";
       m.style.left = r.right + 10 + "px";
       m.style.top = Math.min(innerHeight - m.offsetHeight - 8, r.top - 6) + "px";
       m.style.bottom = "auto";
@@ -2664,6 +2670,8 @@ export function crearHerramientas(v) {
     }));
     pintarlo();
     m.hidden = false;
+    m.scrollTop = 0;
+    m.style.maxHeight = "";
     const r = b.getBoundingClientRect();
     m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, r.right - m.offsetWidth)) + "px";
     if (punto) { // donde se ha hecho clic
@@ -2676,6 +2684,7 @@ export function crearHerramientas(v) {
     const abajo = r.top < innerHeight / 2;
     m.style.top = abajo ? r.bottom + 6 + "px" : "auto";
     m.style.bottom = abajo ? "auto" : innerHeight - r.top + 6 + "px";
+    m.style.maxHeight = (abajo ? innerHeight - r.bottom : r.top) - 14 + "px"; // si no cabe, se desplaza
   }
   addEventListener("pointerdown", (e) => { if (menuDe && !$("menu").contains(e.target) && !menuDe.contains(e.target)) cerrarMenu(); }, true);
   addEventListener("keydown", (e) => { if (e.key === "Escape" && menuDe) cerrarMenu(); });
@@ -2850,7 +2859,7 @@ export function crearHerramientas(v) {
     get activa() { return herr !== "mano"; },
     /** A medio dibujar, mover o escribir. */
     get ocupada() { return !!(curso || gesto || edicion); },
-    listaDe,
+    listaDe, releer,
     get marcas() { return lista; }, // cambia de objeto con cada cambio
     menu: abrirMenu,
     marcarTexto, ponerFotos, original, guardar, exportarTrabajo, importarTrabajo, leerTrabajo, abrir, abajo, mover, arriba, cancelarGesto, salir, tecla, pintar, pintarAnotaciones, refrescar, terminar,

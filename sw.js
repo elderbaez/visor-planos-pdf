@@ -2,11 +2,11 @@
 // aplicación. La página se pide primero a la red (así llegan las versiones
 // nuevas) y, si no hay conexión o tarda, sale de la copia. Lo que lleva ?v=
 // (no cambia nunca), las fuentes y los iconos salen de la copia.
-const V = "?v=40";
+const V = "?v=41";
 const CACHE = "visor-planos";
 const BASE = [
   "./", "manifest.webmanifest", "iconos/icono-32.png", "iconos/icono-192.png",
-  ...["estilos.css", "arranque.js", "app.js", "herramientas.js", "geometria.js", "informe.js", "buscar.js", "extras.js", "conjunto.js", "carpetas.js", "seguido.js", "rapido.js", "referencias.js", "worker.js", "motor.js", "motor.wasm"].map((f) => f + V),
+  ...["estilos.css", "arranque.js", "app.js", "herramientas.js", "geometria.js", "informe.js", "buscar.js", "extras.js", "conjunto.js", "carpetas.js", "seguido.js", "rapido.js", "ocr.js", "lector.js", "limpiar.js", "referencias.js", "worker.js", "motor.js", "motor.wasm"].map((f) => f + V),
 ];
 
 self.addEventListener("install", (e) => {
@@ -34,7 +34,7 @@ self.addEventListener("fetch", (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== "GET" || u.origin !== location.origin || /\.pdf$/i.test(u.pathname) || u.pathname.includes("/pruebas/")) return;
   if (r.mode === "navigate") e.respondWith(pagina(r));
-  else if (u.searchParams.has("v") || /\/(fuentes|iconos)\//.test(u.pathname)) e.respondWith(copiaPrimero(r));
+  else if (u.searchParams.has("v") || /\/(fuentes|iconos|ocr)\//.test(u.pathname)) e.respondWith(copiaPrimero(r));
   else e.respondWith(redPrimero(r, r));
 });
 

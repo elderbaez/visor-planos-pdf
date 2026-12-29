@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js?v=40";
+import { Motor } from "./motor.js?v=41";
 
 const TROZO = 16 << 20;
 let motor = null;
@@ -35,12 +35,15 @@ function ajustes(m, { giro, capas }) {
   for (const c of capas ?? []) m.capa(c.num, c.gen, c.visible);
 }
 
+/** Texto reconocido (OCR) en las hojas: [[hoja, texto], …]. */
+function ponerLeido(hojas) { for (const [p, s] of hojas ?? []) motor.reconocido(p, s); }
+
 async function abrir(p) {
   const { modulo, archivo, clave, maxMB, maxMpx, textoJunto } = p;
   ultimo = p;
   motor = await Motor.crear(modulo, leerFuente, maxMB, maxMpx, textoJunto);
   const r = cargar(motor, archivo, clave);
-  if (r === 0) ajustes(motor, p);
+  if (r === 0) { ajustes(motor, p); ponerLeido(p.leido); }
   if (r === 0 && p.comparar) await abrirOtro(p.comparar);
   return r;
 }
@@ -106,6 +109,17 @@ async function atender(m) {
     case "calentar": return { iman: motor.iman(m.pagina, -1e6, -1e6, 1) };
     case "iman": return { iman: motor.iman(m.pagina, m.x, m.y, m.r, m.tipos) };
     case "escalas": return { escalas: motor.escalas(m.pagina) };
+    case "detalle": motor.detalle(0); return {};
+    case "aspecto": return { aspecto: motor.aspecto(m.pagina) };
+    case "reconocido": if (ultimo) ultimo.leido = m.hojas; ponerLeido(m.hojas); return {};
+    // Un trozo de hoja tal cual, para leer su texto; nada si está en blanco.
+    case "pixeles": {
+      motor.detalle(m.detalle);
+      const px = motor.preparar(m.pagina) && motor.pintar(m.pagina, m.zoom, m.x, m.y, m.w, m.h)?.slice();
+      if (!px) return { fallo: true };
+      const u = new Uint32Array(px.buffer);
+      return u.every((c) => c === u[0]) ? {} : { px: px.buffer };
+    }
     case "buscar": return { hallados: motor.buscar(m.pagina, m.texto) };
     case "seleccion": return { sel: motor.seleccion(m.pagina, m.a, m.b) };
     case "lineas": return motor.lineas(m.pagina, m.letras);
@@ -148,5 +162,5 @@ async function responder(data) {
     }
   }
   if (motor) r.mem = motor.memoria() + (otro?.memoria() ?? 0);
-  self.postMessage({ id: data.id, ...r }, r.bitmap ? [r.bitmap] : []);
+  self.postMessage({ id: data.id, ...r }, r.bitmap ? [r.bitmap] : r.px ? [r.px] : []);
 }

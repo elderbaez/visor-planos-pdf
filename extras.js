@@ -230,10 +230,11 @@ export function crearExtras(v) {
     while (pidiendo) await new Promise((ok) => setTimeout(ok, 20));
     arrastre = null;
     if (v.herramienta !== "seltexto") {
-      if (sel?.cajas.length) v.marcarTexto(sel); else v.avisar("Aquí no hay texto que marcar (un plano escaneado es solo imagen).", 4000);
+      if (sel?.cajas.length) v.marcarTexto(sel); else { v.avisar("Aquí no hay texto que marcar.", 3000); v.ocr.ofrecer(); }
       return quitarSeleccion();
     }
     const t = sel?.texto ?? "";
+    if (!t) v.ocr.ofrecer();
     $("copiar").hidden = !t;
     $("copiar").textContent = t.length > 40 ? `Copiar «${t.slice(0, 38).replace(/\n/g, " ")}…»` : `Copiar «${t.replace(/\n/g, " ")}»`;
   }
@@ -351,6 +352,9 @@ export function crearExtras(v) {
     ...(v.conCarpetas ? [["Abrir una carpeta de planos… (Ctrl+Mayús+O)", false, () => v.elegirCarpeta(), true, "carpeta"]] : []),
     ["Añadir PDF al conjunto…", false, () => v.conjunto.elegirMas(), true, "mas"],
     ...(v.conCarpetas ? [["Añadir una carpeta al conjunto…", false, () => v.elegirCarpeta(true), true, "carpeta"]] : []),
+    ["Reconocer el texto de esta hoja (Mayús+T)", false, () => v.ocr.estaHoja(), true, "leer"],
+    ...(v.doc?.n > 1 ? [["Reconocer el texto de todo el documento", false, () => v.ocr.esteDoc(), true, "leer"]] : []),
+    ...(v.conjunto.tamano > 1 ? [["Reconocer el texto de todos los planos", false, () => v.ocr.todos(), true, "leer"]] : []),
     ["Girar la vista a la derecha (G)", false, () => girar(90), true, "girarDer"],
     ["Girar la vista a la izquierda (Mayús+G)", false, () => girar(-90), true, "girarIzq"],
     ["Imprimir la hoja (Ctrl+P)", false, imprimir, true, "imprimir"],

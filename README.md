@@ -25,7 +25,14 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   tocarlas, la hoja a la que mandan se abre al lado, en el detalle que dicen. A trazos, las que mandan a una hoja que no
   está. Tocar cualquier otro texto (un ambiente, una columna) enseña en qué hojas sale, con su título primero, y se
   puede dejar enlazado con la chincheta. `Ctrl+Mayús+F` busca en todos los planos. Los planos escaneados, o con las
-  letras convertidas en dibujo, no tienen texto que leer («Planos» dice qué hojas son).
+  letras convertidas en dibujo, no traen texto («Planos» dice qué hojas son): se les puede reconocer.
+- **Reconocer texto (OCR)** de hojas escaneadas (`Mayús+T`, o el aviso que sale al abrirlas): de la hoja, del documento o
+  de todos los planos. Va por detrás, dice por dónde va y se puede parar. Lo leído sirve para buscar, seleccionar y
+  copiar, para los códigos y referencias entre planos y para leer la escala; se recuerda en ese navegador y va, invisible,
+  dentro del PDF guardado, para que otros programas también lo encuentren. Todo pasa en el equipo, en español, y el
+  lector (unos 4 MB) solo se carga la primera vez que se usa. En un PC normal tarda alrededor de 1 segundo por hoja A4, 5 por
+  un A1 y 10 por un A0. Lee casi todo lo que está derecho y nítido; se le escapan los textos en vertical o inclinados dentro
+  de un plano (sobre todo cotas), los diminutos, los que tocan líneas y lo escrito a mano: conviene comprobar lo importante.
 - **Códigos escritos de cualquier manera**: `A-101`, `A_101`, `A101` o `A 101` son el mismo, solo o dentro de otro texto
   (`2024_ARQ_A_101_R0.dwg`, «IE-01 - ALUMBRADO»). Se leen también las letras SHX de AutoCAD (las que deja como
   comentarios), los textos que el PDF dibuja en trozos y las fuentes sin tabla Unicode.
@@ -125,5 +132,8 @@ las fotos enormes (ortofotos) se decodifican ya reducidas, para no agotar la mem
 
 Usa el motor de [Cota PDF](https://github.com/robexe7/cotapdf) (© Robexe, licencia MIT, ver `LICENSE-CotaPDF.txt`),
 adaptado y compilado a WebAssembly. Este proyecto no es oficial ni está afiliado a Cota PDF.
+
+Reconocimiento de texto: [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0) con
+[tesseract-wasm](https://github.com/robertknight/tesseract-wasm) (BSD), sin cambios; ver `ocr/LICENCIAS.txt`.
 
 Fuentes de reserva: Liberation 2.1.5 (licencia SIL OFL, ver `fuentes/LICENSE`).

@@ -41,16 +41,21 @@ export function crearBuscador(v) {
       const p = (p0 + i) % n, r = await v.geo({ tipo: "buscar", pagina: p, texto: t });
       if (s !== sesion) return;
       if (r.error) { buscando = false; mostrar(); return v.avisar(r.error, 5000); }
-      const nuevos = (r.hallados ?? []).map((h) => ({ pag: p, ...h }));
-      // En el orden del documento, aunque se empiece por la hoja que se ve.
-      const k = hallados.findIndex((h) => h.pag > p);
-      hallados.splice(k < 0 ? hallados.length : k, 0, ...nuevos);
-      if (!actual && nuevos.length) ir(nuevos[0]);
-      mostrar();
-      v.redibujar();
+      poner(p, r.hallados ?? []);
     }
     buscando = false;
     mostrar();
+    if (!hallados.length) v.ocr.ofrecer();
+  }
+
+  function poner(p, L) {
+    const nuevos = L.map((h) => ({ pag: p, ...h }));
+    // En el orden del documento, aunque se empiece por la hoja que se ve.
+    const k = hallados.findIndex((h) => h.pag > p);
+    hallados.splice(k < 0 ? hallados.length : k, 0, ...nuevos);
+    if (!actual && nuevos.length) ir(nuevos[0]);
+    mostrar();
+    v.redibujar();
   }
 
   function mostrar() {
@@ -114,5 +119,17 @@ export function crearBuscador(v) {
   $("buscar").onclick = () => (barra.hidden ? abrir() : cerrar());
   mostrar();
 
-  return { abrir, cerrar, pintar, get abierto() { return !barra.hidden; }, get ocupado() { return !barra.hidden && (buscando || hallados.length > 0); }, estado: () => ({ n: hallados.length, i: actual ? hallados.indexOf(actual) : -1, buscando, actual }) };
+  return {
+    abrir, cerrar, pintar,
+    /** Hay texto nuevo (OCR) en esas hojas: lo que se buscaba, también en ellas. */
+    async repetir(hojas) {
+      const s = sesion, t = buscado;
+      if (barra.hidden || !t || !hojas.length || v.doc !== docDe) return;
+      for (const p of hojas) {
+        const r = await v.geo({ tipo: "buscar", pagina: p, texto: t });
+        if (s !== sesion) return;
+        if (r.hallados && !hallados.some((h) => h.pag === p)) poner(p, r.hallados);
+      }
+    },
+    get abierto() { return !barra.hidden; }, get ocupado() { return !barra.hidden && (buscando || hallados.length > 0); }, estado: () => ({ n: hallados.length, i: actual ? hallados.indexOf(actual) : -1, buscando, actual }) };
 }

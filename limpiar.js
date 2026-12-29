@@ -1,0 +1,93 @@
+// Antes de leer un plano se borra lo que no puede ser letra: marcos, muros, líneas de cota, los
+// círculos de las burbujas… Lo que queda suelto y del tamaño de una letra es lo que se lee.
+
+/** Las piezas (dibujos de un solo trazo o que se tocan) de la imagen RGBA `px`, w × h:
+ *  { n, X0, X1, Y } las tiras de píxeles oscuros y, de cada una, `de(i)`, su pieza { x0, x1, y0, y1, t (tinta) }. */
+function piezas(px, w, h) {
+  // Tiras seguidas de píxeles oscuros, unidas con las que tocan de la fila de arriba.
+  let cabe = 1 << 16, n = 0, X0 = new Int32Array(cabe), X1 = new Int32Array(cabe), Y = new Int32Array(cabe), P = new Int32Array(cabe);
+  const raiz = (i) => { while (P[i] !== i) i = P[i] = P[P[i]]; return i; };
+  let a0 = 0, a1 = 0; // tiras de la fila de arriba
+  for (let y = 0; y < h; y++) {
+    const ini = n, f = y * w;
+    let k = a0;
+    for (let x = 0; x < w; x++) {
+      let c = px[f + x];
+      if ((c & 255) * 77 + ((c >> 8) & 255) * 151 + ((c >> 16) & 255) * 28 > 48640) continue; // más claro que 190
+      const x0 = x;
+      while (++x < w && (c = px[f + x], (c & 255) * 77 + ((c >> 8) & 255) * 151 + ((c >> 16) & 255) * 28 <= 48640));
+      if (n === cabe) {
+        cabe *= 2;
+        const mas = (A) => { const B = new Int32Array(cabe); B.set(A); return B; };
+        X0 = mas(X0); X1 = mas(X1); Y = mas(Y); P = mas(P);
+      }
+      X0[n] = x0; X1[n] = x; Y[n] = y; P[n] = n;
+      while (k < a1 && X1[k] < x0) k++;
+      for (let j = k; j < a1 && X0[j] <= x; j++) { const r = raiz(j), s = raiz(n); if (r < s) P[s] = r; else P[r] = s; }
+      n++;
+    }
+    a0 = ini; a1 = n;
+  }
+  // Caja y tinta de cada pieza.
+  const C = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = raiz(i);
+    let c = C.get(r);
+    if (!c) C.set(r, c = { x0: X0[i], x1: X1[i], y0: Y[i], y1: Y[i], t: 0 });
+    if (X0[i] < c.x0) c.x0 = X0[i];
+    if (X1[i] > c.x1) c.x1 = X1[i];
+    c.y1 = Y[i];
+    c.t += X1[i] - X0[i];
+  }
+  return { n, X0, X1, Y, C, de: (i) => C.get(raiz(i)) };
+}
+
+/** Borra (en blanco) cada pieza que mida más de `tope` píxeles. Los rellenos se dejan: pueden
+ *  llevar letras blancas dentro. */
+export function limpiar(px, w, h, tope) {
+  const { n, X0, X1, Y, C, de } = piezas(px, w, h);
+  for (const c of C.values()) {
+    const a = c.x1 - c.x0, b = c.y1 - c.y0 + 1;
+    c.fuera = Math.max(a, b) > tope && !(Math.min(a, b) > tope / 5 && c.t > 0.45 * a * b);
+  }
+  // Se borra con un píxel de más alrededor: el borde difuminado.
+  for (let i = 0; i < n; i++) {
+    if (!de(i).fuera) continue;
+    const y = Y[i], a = Math.max(0, X0[i] - 1), b = Math.min(w, X1[i] + 1);
+    for (let k = Math.max(0, y - 1); k <= Math.min(h - 1, y + 1); k++) px.fill(0xffffffff, k * w + a, k * w + b);
+  }
+}
+
+/** Lo que no se ha sabido leer (`px` ya sin lo leído): cada grupo de piezas seguidas del tamaño de
+ *  una letra se copia, de uno en uno y bien separado, en una imagen nueva. Así salen los códigos
+ *  sueltos que rodeados de dibujo pasan por alto.
+ *  Devuelve { px, w, h, F: [{ y0, y1 (en la nueva), dx, dy (lo que hay que sumar para volver) }] } o null. */
+export function renglones(px, w, h, ppp) {
+  const min = ppp * 0.045, max = ppp * 0.4, L = [...piezas(px, w, h).C.values()].filter((c) => { const a = c.x1 - c.x0, b = c.y1 - c.y0 + 1; return b >= min && b <= max && a <= max * 1.5 && c.t < 0.9 * a * b; }).sort((a, b) => a.x0 - b.x0);
+  if (L.length > 6000) return null; // una trama, no letras
+  // Se van encadenando de izquierda a derecha.
+  const G = [], vivos = [];
+  for (const c of L) {
+    const b = c.y1 - c.y0;
+    let mejor = null;
+    for (let i = vivos.length - 1; i >= 0; i--) {
+      const g = vivos[i], hueco = c.x0 - g.x1;
+      if (hueco > 1.2 * max) { vivos.splice(i, 1); continue; }
+      const u = g.fin, bu = u.y1 - u.y0, junto = Math.min(c.y1, u.y1) - Math.max(c.y0, u.y0);
+      if (hueco < 0.9 * Math.max(b, bu) && hueco > -0.5 * b && junto > 0.6 * Math.min(b, bu) && Math.max(b, bu) < 1.8 * Math.min(b, bu) && (!mejor || g.x1 > mejor.x1)) mejor = g;
+    }
+    if (mejor) { mejor.fin = c; mejor.n++; mejor.x1 = Math.max(mejor.x1, c.x1); mejor.y0 = Math.min(mejor.y0, c.y0); mejor.y1 = Math.max(mejor.y1, c.y1); } else { const g = { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, n: 1, fin: c }; G.push(g); vivos.push(g); }
+  }
+  const S = G.filter((g) => g.n > 1 && g.x1 - g.x0 > 1.1 * (g.y1 - g.y0)).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0).slice(0, 120);
+  if (!S.length) return null;
+  const m = Math.round(ppp * 0.12), W = Math.max(...S.map((g) => g.x1 - g.x0)) + 2 * m + 2, H = S.reduce((s, g) => s + g.y1 - g.y0 + 1 + m, m), r = new Uint32Array(W * H).fill(0xffffffff), F = [];
+  let y = m;
+  for (const g of S) {
+    // (con algo de aire: el guion y el punto son piezas muy pequeñas, y van dentro)
+    const a = Math.max(0, g.x0 - 1), b = Math.min(w, g.x1 + 1), alto = g.y1 - g.y0 + 1;
+    for (let k = 0; k < alto; k++) r.set(px.subarray((g.y0 + k) * w + a, (g.y0 + k) * w + b), (y + k) * W + m);
+    F.push({ y0: y, y1: y + alto, dx: a - m, dy: g.y0 - y });
+    y += alto + m;
+  }
+  return { px: r, w: W, h: H, F };
+}

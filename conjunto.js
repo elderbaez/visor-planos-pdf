@@ -1,9 +1,9 @@
 // Conjunto de planos: varios PDF que se leen juntos. Reconoce el código de cada hoja
 // y las referencias entre ellas, y las enseña en una segunda vista, al lado del plano.
-import { icono } from "./herramientas.js?v=40";
-import * as R from "./referencias.js?v=40";
-import { carpetaDe } from "./carpetas.js?v=40";
-import { empezar as empezarRapido } from "./rapido.js?v=40";
+import { icono } from "./herramientas.js?v=41";
+import * as R from "./referencias.js?v=41";
+import { carpetaDe } from "./carpetas.js?v=41";
+import { empezar as empezarRapido } from "./rapido.js?v=41";
 
 const $ = (id) => document.getElementById(id);
 const cota = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -51,7 +51,7 @@ export function crearConjunto(v) {
     if (d === base && v.movil) return { pedir: deGeo, estado: 0 };
     d.uso = ++reloj;
     if (!d.motor) {
-      const p = v.peticion, e = v.crearWorker(), pide = { tipo: "abrir", modulo: await v.modulo, archivo: d.archivo, clave: d.pase, maxMB: Math.min(p?.maxMB ?? (v.movil ? 64 : 192), 192), maxMpx: p?.maxMpx ?? (v.movil ? 12 : 24), textoJunto: false, giro: d.giro, capas: d.capas };
+      const p = v.peticion, e = v.crearWorker(), pide = { tipo: "abrir", modulo: await v.modulo, archivo: d.archivo, clave: d.pase, maxMB: Math.min(p?.maxMB ?? (v.movil ? 64 : 192), 192), maxMpx: p?.maxMpx ?? (v.movil ? 12 : 24), textoJunto: false, giro: d.giro, capas: d.capas, leido: d.leido?.size ? [...d.leido] : null };
       // El mismo PDF se ve igual que en la vista principal: con su giro y sus capas.
       if (d === base && p) Object.assign(pide, { archivo: p.archivo, clave: p.clave, giro: p.giro, capas: p.capas });
       if (d.motor) e.cerrar(); // otro se adelantó mientras se esperaba al motor
@@ -120,6 +120,12 @@ export function crearConjunto(v) {
     enPagina.clear();
     lista();
     flechas();
+    v.ocr.alAbrir(d);
+    if (hacenFalta()) leerTodo();
+  }
+  /** Se ha reconocido el texto de unas hojas (OCR): se vuelven a leer. */
+  function releer(d, P) {
+    for (const p of P) { if (d.hojas[p]) { d.hojas[p] = null; d.hechas--; } conLetras.delete(`${d.id}|${p}`); enPagina.delete(`${d.id}|${p}`); }
     if (hacenFalta()) leerTodo();
   }
   /** Antes de cerrar el plano principal: cómo se ha dejado, por si se vuelve a él. */
@@ -174,6 +180,7 @@ export function crearConjunto(v) {
         if (docs.some((x) => mismo(x, f))) { soltar(d); continue; } // lo ha puesto otra tanda
         d.guardado = "ref:" + (o.claveDoc ?? `doc:${o.name}:${o.size}`);
         docs.push(d);
+        v.ocr.alAbrir(d);
         hechos++;
         lista();
       }
@@ -242,7 +249,7 @@ export function crearConjunto(v) {
       avisado = true;
       const c = docs.reduce((s, d) => s + d.fichas.filter((f) => f?.codigo).length, 0), t = docs.some((d) => d.hojas.some((h) => h?.t.length));
       const faltan = sinLeer.length ? ` No se ${sinLeer.length > 1 ? "pudieron" : "pudo"} leer ${nombrar(sinLeer)}.` : "";
-      if (!t) v.avisar("Estos planos no llevan texto (son imágenes o letras dibujadas): las referencias no se pueden leer.", 7000);
+      if (!t) v.avisar("Estos planos no llevan texto (son imágenes o letras dibujadas). Con «Reconocer texto», en el menú ⋯, se leen sus códigos y referencias.", 9000);
       else if (!c) v.avisar("No se ha reconocido el código de las hojas. En «Planos» puedes señalar dónde está.", 7000);
       else v.avisar(`${varios(c, "hoja reconocida", "hojas reconocidas")}. Toca una referencia, o cualquier texto, para verlo al lado.${faltan}`, faltan ? 12000 : 5000);
     }
@@ -405,7 +412,7 @@ export function crearConjunto(v) {
       try { await d.archivo.slice(0, 1).arrayBuffer(); } catch { bmp?.close(); v.avisar(`No se puede leer ${d.nombre}: se ha movido, borrado o cambiado. Vuelve a añadirlo.`, 6000); return false; }
       if (t !== turno) { bmp?.close(); return false; }
       espera = 0;
-      await v.abrirArchivo(d.archivo, d.pase, d.mango, { giro: d.giro, capas: d.capas, p, bmp: bmp ?? await copiaMini(d, p), modo: modo || v.modo });
+      await v.abrirArchivo(d.archivo, d.pase, d.mango, { giro: d.giro, capas: d.capas, leido: d.leido, p, bmp: bmp ?? await copiaMini(d, p), modo: modo || v.modo });
       if (t !== turno || base !== d || !v.doc) return false;
     } else bmp?.close();
     if (modo) v.encajar(p, modo);
@@ -1283,7 +1290,9 @@ export function crearConjunto(v) {
     recordar, cajaVista, soltarMotor: soltar,
     /** Lo que necesita la vista de corrido (seguido.js). */
     dentro: {
-      orden, base: () => base, tam: tamDe, caja: cajaVista, leerCajas, motorDe, etiqueta,
+      orden, base: () => base, tam: tamDe, caja: cajaVista, leerCajas, motorDe, releer,
+      /** Cierra la copia del motor de un plano: la memoria que ha pedido no se devuelve de otra manera. */
+      aligerar(d) { if (d !== L.d) soltar(d); }, etiqueta,
       mini: (d, p) => minis.get(claveMini(d, p)),
       marcar(g, d, p, P) { if (activo) marcar(g, referenciasDe(d, p), P, v.dpr); },
     },

@@ -1,6 +1,6 @@
 // Desplazamiento rápido con el clic del botón central, como en el navegador: se deja un ancla donde
 // se ha pulsado y, cuanto más se aleja el puntero, más deprisa se mueve la vista. Otro clic o Esc lo paran.
-import { icono } from "./herramientas.js?v=40";
+import { icono } from "./herramientas.js?v=41";
 
 const QUIETO = 14; // px alrededor del ancla en los que no se mueve
 const crear = (t, id) => Object.assign(document.createElement(t), { id, hidden: true });

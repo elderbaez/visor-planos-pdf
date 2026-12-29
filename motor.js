@@ -21,6 +21,7 @@ export class Motor {
     m.x = inst.exports;
     m.x.iniciar(maxMB);
     m.x.limite_imagenes(maxMpx);
+    m.maxMpx = m.mpx = maxMpx;
     m.x.texto_junto(textoJunto ? 1 : 0);
     m.finas = false;
     return m;
@@ -163,6 +164,22 @@ export class Motor {
       for (let i = 0; i + 7 < v.length; i += 8) cajas.push([[v[i], v[i + 1]], [v[i + 2], v[i + 3]], [v[i + 4], v[i + 5]], [v[i + 6], v[i + 7]]]);
       return { cajas, antes, hallado, despues };
     });
+  }
+
+  /** Texto leído en la imagen de la hoja `n` (OCR), con el formato de `reconocido` en el motor. */
+  reconocido(n, texto) {
+    const b = new TextEncoder().encode(texto), p = this.reservar(b.length);
+    this.mem(p, b.length).set(b);
+    this.x.reconocido(n, p, b.length);
+  }
+  /** Millones de píxeles por imagen mientras se lee una hoja escaneada (0: los de siempre). */
+  detalle(mpx) { mpx ||= this.maxMpx; if (mpx !== this.mpx) this.x.detalle(this.mpx = mpx); }
+  /** De qué está hecha la hoja: { letras, imagen (parte que tapan las fotos), trazos } o null. */
+  aspecto(n) {
+    const s = this.salida(this.x.aspecto(n));
+    if (!s) return null;
+    const [letras, imagen, trazos] = s.split(" ").map(Number);
+    return { letras, imagen, trazos };
   }
 
   /** Bytes que hay que añadir al final del PDF para guardar las anotaciones. */

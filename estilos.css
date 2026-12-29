@@ -86,7 +86,7 @@ select { background: var(--barra); }
 #estado .flecha { width: 16px; min-width: 16px; padding: 0; display: grid; place-items: center; color: var(--suave); }
 #estado .flecha svg { width: 14px; height: 14px; }
 #escala { margin-right: 8px; }
-#menu { position: fixed; z-index: 25; min-width: 200px; padding: 6px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+#menu { position: fixed; z-index: 25; min-width: 200px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
 #menu p { margin: 2px 8px 6px; color: var(--suave); font-size: 12px; }
 #menu button { display: block; width: 100%; text-align: left; border-color: transparent; padding-left: 30px; position: relative; }
 #menu button:hover { background: var(--encima); }
@@ -512,19 +512,28 @@ body:not(.ladoEntero) #atrasLado { display: none; }
 #carga { position: absolute; z-index: 2; right: 10px; bottom: 66px; display: grid; grid-template-columns: auto auto; gap: 6px 14px; padding: 9px 12px 10px; border: 1px solid var(--borde-isla); border-radius: 10px; background: var(--isla); box-shadow: var(--sombra); font-size: 13px; pointer-events: none; animation: salir .2s .3s backwards; }
 #carga[hidden] { display: none; }
 #carga b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-#barraCarga { grid-column: 1 / -1; width: 100%; min-width: 180px; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--linea); accent-color: var(--acento); }
-#barraCarga::-webkit-progress-bar { background: var(--linea); }
-#barraCarga::-webkit-progress-value { background: var(--acento); transition: inline-size .2s; }
-#barraCarga:indeterminate::-webkit-progress-bar { background: var(--acento); }
-#barraCarga:indeterminate { opacity: .55; animation: latir 1s ease-in-out infinite alternate; }
-#barraCarga::-moz-progress-bar { background: var(--acento); }
+:is(#barraCarga, #barraOcr) { width: 100%; min-width: 180px; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--linea); accent-color: var(--acento); }
+#barraCarga { grid-column: 1 / -1; }
+:is(#barraCarga, #barraOcr)::-webkit-progress-bar { background: var(--linea); }
+:is(#barraCarga, #barraOcr)::-webkit-progress-value { background: var(--acento); transition: inline-size .2s; }
+:is(#barraCarga, #barraOcr):indeterminate::-webkit-progress-bar { background: var(--acento); }
+:is(#barraCarga, #barraOcr):indeterminate { opacity: .55; animation: latir 1s ease-in-out infinite alternate; }
+:is(#barraCarga, #barraOcr)::-moz-progress-bar { background: var(--acento); }
 @media (min-width: 761px) { body:has(#panel:not([hidden])) #carga { right: 300px; } }
 @media (max-width: 760px) { #carga { bottom: 10px; } }
+/* Reconocer el texto de una hoja escaneada: se ofrece, y luego enseña cómo va. */
+#ocr { position: absolute; z-index: 3; left: 50%; bottom: 72px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); font-size: 13px; animation: salir .2s backwards; }
+#ocr[hidden], #ocr [hidden] { display: none; }
+#ocr button { flex: none; }
+#ocr.leyendo #textoOcr { font-variant-numeric: tabular-nums; }
+#ocr.leyendo #barraOcr { width: 180px; min-width: 60px; }
+body:has(#ocr:not([hidden])) #aviso { bottom: 132px; }
+@media (max-width: 760px) { #ocr { bottom: 10px; flex-wrap: wrap; width: calc(100% - 24px); } #ocr #textoOcr { flex: 1 1 100%; } #ocr:not(.leyendo) { padding-right: 52px; } #ocr:not(.leyendo) #ocrCerrar { position: absolute; top: 6px; right: 6px; } #ocr.leyendo #barraOcr { flex: 1; } body:has(#ocr:not([hidden])) #aviso { bottom: 124px; } #aviso { width: max-content; max-width: calc(100% - 24px); } }
 .pintando::before { content: ""; position: absolute; z-index: 5; top: 0; left: 0; width: 30%; height: 3px; border-radius: 0 2px 2px 0; background: var(--acento); pointer-events: none; animation: salir .2s .5s backwards, pasar 1.2s .5s ease-in-out infinite; }
 #vista, #vistaLado { overflow: hidden; }
 @keyframes salir { from { opacity: 0; } }
 @keyframes pasar { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
-@media (prefers-reduced-motion: reduce) { .pintando::before { width: 100%; opacity: .6; animation: salir .2s .5s backwards; } #barraCarga::-webkit-progress-value { transition: none; } #barraCarga:indeterminate { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pintando::before { width: 100%; opacity: .6; animation: salir .2s .5s backwards; } :is(#barraCarga, #barraOcr)::-webkit-progress-value { transition: none; } :is(#barraCarga, #barraOcr):indeterminate { animation: none; } }
 /* Miniatura de una hoja, al pasar por encima en una lista. */
 #mini { position: fixed; z-index: 21; padding: 6px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); pointer-events: none; }
 #mini[hidden] { display: none; }
