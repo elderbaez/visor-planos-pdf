@@ -1,7 +1,7 @@
 // Conjunto de planos: varios PDF que se leen juntos. Reconoce el código de cada hoja
 // y las referencias entre ellas, y las enseña en una segunda vista, al lado del plano.
-import { icono } from "./herramientas.js?v=34";
-import * as R from "./referencias.js?v=34";
+import { icono } from "./herramientas.js?v=35";
+import * as R from "./referencias.js?v=35";
 
 const $ = (id) => document.getElementById(id);
 const cota = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -16,7 +16,7 @@ export function crearConjunto(v) {
   // Un plano del conjunto: { id, nombre, archivo, pase, mango, n, cajas (con su giro propio),
   // hojas: [texto de cada una], fichas: [{ codigo, titulo }], indice, motor }.
   let docs = [], base = null; // `base`: el que está abierto en la vista principal
-  let siguiente = 1, reloj = 0, activo = false, leyendo = false, avisado = true, vistaDe = 0, codigos = null;
+  let siguiente = 1, reloj = 0, activo = false, leyendo = false, avisado = true, vistaDe = 0, codigos = null, sinLeer = [];
   const lienzo = $("lienzoLado"), ctx = lienzo.getContext("2d", { alpha: false });
 
   // ---------- Documentos y sus motores ----------
@@ -101,6 +101,7 @@ export function crearConjunto(v) {
   async function anadir(archivos, mangos = []) {
     let hechos = 0;
     const antes = base;
+    sinLeer = [];
     for (const [i, f] of archivos.entries()) {
       if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") continue;
       if (docs.some((x) => mismo(x, f))) continue;
@@ -116,7 +117,7 @@ export function crearConjunto(v) {
         m = await motorDe(d);
       }
       if (base !== antes) return soltar(d);
-      if (m.estado || !m.r.paginas) { soltar(d); if (m.estado !== 1) v.avisar(`No se pudo abrir ${f.name}. ${m.r?.error ?? ""}`, 6000); continue; }
+      if (m.estado || !m.r.paginas) { soltar(d); if (m.estado !== 1) sinLeer.push(f.name), v.avisar(`No se pudo abrir ${f.name}. ${m.r?.error ?? ""}`, 6000); continue; }
       d.n = m.r.paginas;
       const o = await v.original(f);
       d.guardado = "ref:" + (o.claveDoc ?? `doc:${o.name}:${o.size}`);
@@ -150,13 +151,13 @@ export function crearConjunto(v) {
         // Primero, el plano abierto; y dentro de él, la hoja que se ve.
         // Mientras se mide o se dibuja, su motor es para el imán: se leen los demás y luego se espera.
         const quedan = [base, ...docs.filter((x) => x !== base)].filter((x) => x && !x.fallo && (!x.cajas || x.hechas !== x.n));
-        if (!quedan.length) break;
+        if (!quedan.length) { identificarSueltas(); break; }
         const usado = !["mano", "recuadro", "seltexto"].includes(v.herramienta), d = usado ? quedan.find((x) => x !== base) : quedan[0];
         if (!d) { await new Promise((ok) => setTimeout(ok, 500)); continue; }
         if (d === base && !v.doc) break; // se está abriendo: al acabar se vuelve a llamar
         const m = await lector(d), cajas = m.estado ? !!m.r?.soltado && null : await leerCajas(d);
         if (cajas === null) continue;
-        if (!cajas) { d.fallo = true; continue; }
+        if (!cajas) { d.fallo = true; sinLeer.push(d.nombre); continue; }
         if (!d.pedido) {
           const r = await m.pedir({ tipo: "indice" });
           if (r.soltado) continue;
@@ -182,16 +183,27 @@ export function crearConjunto(v) {
     if (!avisado && activo) {
       avisado = true;
       const c = docs.reduce((s, d) => s + d.fichas.filter((f) => f?.codigo).length, 0), t = docs.some((d) => d.hojas.some((h) => h?.t.length));
+      const faltan = sinLeer.length ? ` No se ${sinLeer.length > 1 ? "pudieron" : "pudo"} leer ${sinLeer.slice(0, 3).join(", ")}${sinLeer.length > 3 ? ` y ${sinLeer.length - 3} más` : ""}.` : "";
       if (!t) v.avisar("Estos planos no llevan texto (son imágenes o letras dibujadas): las referencias no se pueden leer.", 7000);
       else if (!c) v.avisar("No se ha reconocido el código de las hojas. En «Planos» puedes señalar dónde está.", 7000);
-      else v.avisar(`${varios(c, "hoja reconocida", "hojas reconocidas")}. Toca una referencia, o cualquier texto, para verlo al lado.`, 5000);
+      else v.avisar(`${varios(c, "hoja reconocida", "hojas reconocidas")}. Toca una referencia, o cualquier texto, para verlo al lado.${faltan}`, faltan ? 12000 : 5000);
     }
   }
 
+  const conLoSuyo = (d, F) => { const x = propias(d); d.fichas = F.map((f, p) => ({ ...f, ...(x.codigos?.[p] != null ? { codigo: x.codigos[p] } : null) })); };
   function identificar(d) {
-    const x = propias(d);
-    const F = R.identificar({ nombre: d.nombre, hojas: Array.from({ length: d.n }, (_, p) => d.hojas[p]), cajas: (p) => cajaDe(d, p), zona: x.zona, indice: d.indice });
-    d.fichas = F.map((f, p) => ({ ...f, ...(x.codigos?.[p] != null ? { codigo: x.codigos[p] } : null) }));
+    conLoSuyo(d, R.identificar({ nombre: d.nombre, hojas: Array.from({ length: d.n }, (_, p) => d.hojas[p]), cajas: (p) => cajaDe(d, p), zona: propias(d).zona, indice: d.indice }));
+    alDia();
+  }
+  /** Un PDF por hoja: el cajetín es el mismo en todos, así que se reconocen juntos. */
+  function identificarSueltas() {
+    const S = docs.filter((d) => d.n === 1 && d.hojas[0] && !propias(d).zona && !d.indice.length);
+    if (S.length < 2) return;
+    const F = R.identificar({ hojas: S.map((d) => d.hojas[0]), cajas: (i) => cajaDe(S[i], 0), nombres: S.map((d) => d.nombre) });
+    S.forEach((d, i) => conLoSuyo(d, [F[i]]));
+    alDia();
+  }
+  function alDia() {
     codigos = null;
     enPagina.clear();
     lista();
@@ -199,8 +211,14 @@ export function crearConjunto(v) {
     verLado();
   }
   function losCodigos() {
-    return codigos ??= R.buscadorDeCodigos(docs.flatMap((d) => d.fichas.map((f, p) => ({ codigo: f.codigo, d, p })).filter((f) => f.codigo)));
+    if (codigos) return codigos;
+    // Cada hoja responde a su código y a los otros que lleve en el cajetín.
+    const F = docs.flatMap((d) => d.fichas.map((f, p) => ({ f, d, p })));
+    R.otrosCodigos(F.map(({ f, d, p }) => ({ h: d.hojas[p], caja: cajaDe(d, p), codigo: f.codigo, en: f.en }))).forEach((L, i) => { F[i].f.otros = L; });
+    return codigos = R.buscadorDeCodigos(F.flatMap(({ f, d, p }) => [f.codigo, ...f.otros].filter(Boolean).map((codigo) => ({ codigo, d, p }))));
   }
+  /** «ARQ-28 · Detalle de baranda»: los otros códigos de la hoja y su título. */
+  const senas = (f) => (losCodigos(), [...(f?.otros ?? []), f?.titulo].filter(Boolean).join(" · "));
   const nombreDe = (d, p) => d.fichas[p]?.codigo || `Hoja ${p + 1}`;
 
   // Las hojas que se ven, leídas otra vez con la posición de cada letra: ahí se marcan las referencias.
@@ -222,7 +240,7 @@ export function crearConjunto(v) {
       return null;
     }
     if (l === "pidiendo") return null;
-    const L = R.referencias(l, losCodigos(), d.fichas[p].codigo, p, d.n);
+    const L = R.referencias(l, losCodigos(), [d.fichas[p].codigo, ...(d.fichas[p].otros ?? [])], p, d.n);
     // Los enlaces hechos a mano mandan sobre lo que se haya leído ahí.
     const E = (propias(d).enlaces ?? []).filter((e) => e.p === p), junto = (a, b) => R.dentro(a, medio(b)) || R.dentro(b, medio(a));
     const r = [...E.map((e) => ({ q: e.q, h: Math.hypot(e.q[3][0] - e.q[0][0], e.q[3][1] - e.q[0][1]), codigo: e.t, enlace: e })), ...L.filter((x) => !E.some((e) => junto(e.q, x.q)))];
@@ -327,7 +345,7 @@ export function crearConjunto(v) {
       txt.append(crear("b", "", nombreDe(f.d, f.p)), crear("small", "", f.sub));
       b.append(txt);
       if (f.marca) b.append(crear("i", "", f.marca));
-      b.title = [f.d.fichas[f.p]?.titulo, docs.length > 1 ? f.d.nombre : ""].filter(Boolean).join(" · ");
+      b.title = [senas(f.d.fichas[f.p]), docs.length > 1 ? f.d.nombre : ""].filter(Boolean).join(" · ");
       b.onclick = () => { cerrarHallazgos(); f.va(); };
       li.append(b);
       return li;
@@ -595,8 +613,8 @@ export function crearConjunto(v) {
   function cabecera() {
     if (!L.d) return;
     const f = L.d.fichas[L.p], t = $("tituloLado");
-    t.replaceChildren(crear("b", "", nombreDe(L.d, L.p)), crear("span", "", f?.titulo || L.d.nombre));
-    t.title = [f?.titulo, L.d.nombre, `hoja ${L.p + 1} de ${L.d.n}`].filter(Boolean).join(" · ");
+    t.replaceChildren(crear("b", "", nombreDe(L.d, L.p)), crear("span", "", senas(f) || L.d.nombre));
+    t.title = [senas(f), L.d.nombre, `hoja ${L.p + 1} de ${L.d.n}`].filter(Boolean).join(" · ");
     $("atrasLado").hidden = !L.antes.length;
     $("anteriorLado").disabled = L.p < 1;
     $("siguienteLado").disabled = L.p >= L.d.n - 1;
@@ -782,12 +800,13 @@ export function crearConjunto(v) {
     const f = R.llano(filtro.value).trim(), k = R.clave(filtro.value), escribe = filas.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
     if (escribe) return;
     const p0 = v.doc ? v.pagina() : 0;
+    losCodigos();
     filas.replaceChildren(...[base, ...docs.filter((d) => d !== base)].filter(Boolean).flatMap((d) => {
       const F = [];
       for (let p = 0; p < d.n; p++) {
         if (F.length === MAX_FILAS) { F.push(crear("p", "nada", `Hay más de ${MAX_FILAS} hojas: usa el filtro.`)); break; }
         const x = d.fichas[p] ?? { codigo: "", titulo: "" };
-        if (f && !R.llano(x.titulo).includes(f) && !(k && R.clave(x.codigo).includes(k))) continue;
+        if (f && !R.llano(x.titulo).includes(f) && !(k && [x.codigo, ...(x.otros ?? [])].some((c) => R.clave(c).includes(k)))) continue;
         F.push(fila(d, p, x, d === base && p === p0));
       }
       if (docs.length < 2) return F;
@@ -802,7 +821,7 @@ export function crearConjunto(v) {
   function fila(d, p, x, es) {
     const f = crear("div", "plano" + (es ? " actual" : "")), b = crear("button", "irPlano");
     f.dataset.p = d === base ? p : -1;
-    b.append(crear("b", x.codigo ? "" : "sin", x.codigo || `Hoja ${p + 1}`), crear("small", "", x.titulo || (!d.hojas[p] ? "…" : d.hojas[p].t.length ? "Sin título" : "Sin texto que leer (imagen o letras dibujadas)")));
+    b.append(crear("b", x.codigo ? "" : "sin", x.codigo || `Hoja ${p + 1}`), crear("small", "", senas(x) || (!d.hojas[p] ? "…" : d.hojas[p].t.length ? "Sin título" : "Sin texto que leer (imagen o letras dibujadas)")));
     b.title = d === base ? "Ir a esta hoja" : "Ver esta hoja al lado";
     b.onclick = () => { if (d === base) v.irA(p); else mostrar(d, p); if (v.movil) $("cerrarLateral").click(); };
     f.append(b, boton("lapiz", "Cambiar el código", () => {
@@ -810,7 +829,7 @@ export function crearConjunto(v) {
       i.value = x.codigo; i.maxLength = 60; i.placeholder = "A-101"; i.setAttribute("aria-label", "Código de la hoja");
       const listo = (si) => {
         i.onblur = null;
-        if (si && i.value.trim() !== x.codigo) { apuntar(d, { codigos: { ...propias(d).codigos, [p]: i.value.trim() } }); i.remove(); identificar(d); } else { i.remove(); lista(); }
+        if (si && i.value.trim() !== x.codigo) { apuntar(d, { codigos: { ...propias(d).codigos, [p]: i.value.trim() } }); i.remove(); identificar(d); if (d.n === 1) identificarSueltas(); } else { i.remove(); lista(); }
       };
       i.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") listo(true); if (e.key === "Escape") listo(false); };
       i.onblur = () => listo(true);

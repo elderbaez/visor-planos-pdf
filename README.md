@@ -20,6 +20,9 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Códigos escritos de cualquier manera**: `A-101`, `A_101`, `A101` o `A 101` son el mismo, solo o dentro de otro texto
   (`2024_ARQ_A_101_R0.dwg`, «IE-01 - ALUMBRADO»). Se leen también las letras SHX de AutoCAD (las que deja como
   comentarios), los textos que el PDF dibuja en trozos y las fuentes sin tabla Unicode.
+- **Dos códigos por hoja**: si el cajetín lleva el código oficial y además el del dibujo («7001-DC-K0447» y
+  «ARQ-28_V01…»), la hoja responde a los dos. Se detecta sola al comparar las hojas del conjunto, también con un PDF por hoja.
+- **Comentarios de revisión**: el texto de las notas y sellos puestos encima del plano también se busca, se copia y se enlaza.
 - **Pantalla dividida** (`Mayús+B`): dos planos con su propio zoom, uno al lado del otro (o encima, en vertical y en el
   teléfono). Dentro también se siguen referencias, con un botón para volver; «Cambiar los lados» pasa ese plano a la
   vista principal para medir y anotar.

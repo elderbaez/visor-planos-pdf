@@ -1,5 +1,5 @@
 // Un worker = una copia del motor con el documento abierto.
-import { Motor } from "./motor.js?v=34";
+import { Motor } from "./motor.js?v=35";
 
 const TROZO = 16 << 20;
 let motor = null;
@@ -19,9 +19,11 @@ function leerFuente(nombre) {
 
 function cargar(m, archivo, clave) {
   const lector = new FileReaderSync();
+  // Un archivo de la nube o recién copiado puede fallar una vez y leerse a la siguiente.
+  const leer = (a, b) => { for (let k = 0; ; k++) try { return lector.readAsArrayBuffer(archivo.slice(a, b)); } catch (e) { if (k > 7) throw e; } };
   return m.abrir(archivo.size, (destino) => {
     for (let i = 0; i < archivo.size; i += TROZO) {
-      const b = new Uint8Array(lector.readAsArrayBuffer(archivo.slice(i, i + TROZO)));
+      const b = new Uint8Array(leer(i, i + TROZO));
       destino(i, b.length).set(b);
     }
   }, clave);
