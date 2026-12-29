@@ -9,6 +9,10 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
 - **Hojas, índice y capas** en un panel lateral: miniaturas de todas las hojas, el índice (marcadores) del PDF y sus
   capas de CAD para encenderlas o apagarlas.
 - **Enlaces** del PDF que se pueden pulsar (a otra hoja o a una web, que pregunta antes de abrirse).
+- **Carpetas enteras** (`Ctrl+Mayús+O`, o arrastrándolas): se abren todos los planos de la carpeta y de sus subcarpetas, y la
+  lista «Planos» los agrupa por carpeta. Los repetidos se cargan una sola vez y, si hay más de 200, pregunta antes.
+- **Soltar planos con otros abiertos**: pregunta si añadirlos al conjunto o reemplazarlo. Sobre la lista «Planos» se
+  añaden directamente.
 - **Conjuntos de planos**: se abren varios PDF a la vez (o se añaden en «Planos», en el panel lateral). El visor lee el
   código y el título de cada hoja en su cajetín, y las lista por PDF con un filtro. Si alguno no acierta, se corrige con
   el lápiz o se señala con un recuadro dónde está el código, y se lee ahí en todas las hojas.

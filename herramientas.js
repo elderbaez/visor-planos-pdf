@@ -1,6 +1,6 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=38";
-import { crearInforme, encuadre } from "./informe.js?v=38";
+import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=39";
+import { crearInforme, encuadre } from "./informe.js?v=39";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -101,6 +101,7 @@ const ICONOS = {
   sacar: '<path d="M8 9.500H6v10h12v-10h-2M12 14.500V3.500M8.500 7L12 3.500 15.500 7"/>',
   meter: '<path d="M8 9.500H6v10h12v-10h-2M12 3.500v11M8.500 11l3.500 3.500 3.500-3.500"/>',
   guardar: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 16.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-2.5"/>',
+  carpeta: '<path d="M3.5 10v8A1.5 1.5 0 0 0 5 19.5h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5h-5.5L8.7 8.5H5A1.5 1.5 0 0 0 3.5 10z"/><path d="M7 5.5A1.5 1.5 0 0 1 8.3 4.5h3.4l1.8 2H19A1.5 1.5 0 0 1 20.5 8v6a1.5 1.5 0 0 1-.6 1.2"/>',
   lateral: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15"/>',
   anterior: '<path d="M14.5 6l-6 6 6 6"/>',
   siguiente: '<path d="M9.5 6l6 6-6 6"/>',

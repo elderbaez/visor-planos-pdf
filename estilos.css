@@ -51,7 +51,7 @@ button svg { display: block; flex: none; }
 #barra .ico, #buscador .ico, #lateral .ico { border-color: transparent; }
 #barra .ico:hover:not(:disabled), #buscador .ico:hover, #lateral .ico:hover { background: var(--encima); }
 #barra .ico[aria-pressed="true"], #barra .ico[aria-pressed="true"]:hover:not(:disabled) { border-color: transparent; background: var(--activo); }
-#abrir, #guardar { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 9px; }
+#abrir, #abrirCarpeta:not([hidden]), #guardar { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 9px; }
 #zoom { min-width: 64px; font-variant-numeric: tabular-nums; border-color: transparent; }
 #zoom:hover { background: var(--encima); }
 .grupo { display: flex; align-items: center; gap: 4px; }
@@ -228,9 +228,14 @@ dialog .izquierda { margin-right: auto; }
 #riel:hover #pulgar { opacity: .9; }
 #inicio { position: absolute; inset: 24px; display: grid; place-content: center; text-align: center; border: 2px dashed var(--suave); border-radius: 12px; padding: 24px; pointer-events: none; }
 #inicio h1 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
-#inicio p { margin: 0; max-width: 44ch; color: var(--suave); }
+#inicio p { justify-self: center; margin: 0; max-width: 44ch; color: var(--suave); }
+#dlgPlanos form { width: min(420px, 80vw); }
+#dlgPlanos h2 { overflow-wrap: anywhere; }
+#dlgPlanos p { margin: 0; overflow-wrap: anywhere; }
+#dlgPlanos .acciones { flex-wrap: wrap; margin-top: 4px; }
+#inicioCarpeta { display: none; justify-self: center; margin-top: 16px; pointer-events: auto; }
 #instalar { justify-self: center; margin-top: 16px; pointer-events: auto; }
-.soltar #inicio, .soltar #vista { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.soltar #inicio, .soltar #vista, .soltar #vistaLado, .soltar #lateral { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
 #aviso { pointer-events: none; position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0; padding: 10px 16px; max-width: 90%; border-radius: 8px; background: var(--barra); border: 1px solid var(--linea); }
 #tiempos { position: absolute; left: 12px; bottom: 12px; margin: 0; padding: 10px 14px; display: grid; grid-template-columns: auto auto; gap: 2px 16px; background: var(--barra); border: 1px solid var(--linea); border-radius: 8px; font-variant-numeric: tabular-nums; pointer-events: none; }
 #tiempos dt { color: var(--suave); }
@@ -334,7 +339,7 @@ dialog form > .acciones { display: flex; justify-content: flex-end; gap: 8px; }
 #barra .extras svg, #verLateral svg { width: 20px; height: 20px; }
 #menu button.conIcono { display: flex; align-items: center; gap: 10px; padding-left: 8px; }
 #menu button.conIcono svg { flex: none; width: 18px; height: 18px; color: var(--suave); }
-@media (max-width: 1180px) { #barra .extras { display: none; } }
+@media (max-width: 1180px) { #barra .extras, .conDoc #abrirCarpeta#abrirCarpeta { display: none; } }
 
 /* ---------- Rótulos emergentes y atajos ---------- */
 #tip { position: fixed; z-index: 40; display: flex; align-items: center; gap: 10px; max-width: min(340px, 90vw); padding: 6px 9px; border-radius: 6px; background: var(--tip); color: var(--tip-texto); font-size: 12.5px; line-height: 1.35; box-shadow: 0 4px 14px rgb(0 0 0 / .2); pointer-events: none; white-space: normal; }
@@ -374,10 +379,11 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
   #controles { gap: 8px; padding-left: 14px; }
   #controles .paginas { gap: 2px; }
   #nombre { flex: none; max-width: 30ch; font-weight: 600; }
-  #abrir { min-height: 34px; }
-  .conDoc #abrir { width: 36px; padding: 0; justify-content: center; background: transparent; border-color: transparent; color: inherit; }
-  .conDoc #abrir:hover { background: var(--encima); }
-  .conDoc #abrir .txt { display: none; }
+  #abrir, #abrirCarpeta { min-height: 34px; }
+  body:not(.conDoc) #islaIzq { display: flex; gap: 6px; }
+  .conDoc :is(#abrir, #abrirCarpeta) { width: 36px; padding: 0; justify-content: center; background: transparent; border-color: transparent; color: inherit; }
+  .conDoc :is(#abrir, #abrirCarpeta):hover { background: var(--encima); }
+  .conDoc :is(#abrir, #abrirCarpeta) .txt { display: none; }
   #guardar { min-height: 34px; background: var(--acento); border-color: var(--acento); color: var(--sobre); font-weight: 600; }
   #guardar:hover { background: color-mix(in srgb, var(--acento) 88%, var(--texto)); }
   .isla .ico { height: 34px; }
@@ -407,7 +413,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
 @media (max-width: 760px) {
   /* En el teléfono, las islas se deshacen en las barras de siempre. */
   #islaIzq, #accesos, #controles, #flotan, #ayudas, #islaZoom { display: contents; }
-  #barra .separa { display: none; }
+  #barra .separa, #abrirCarpeta#abrirCarpeta { display: none; }
+  #inicioCarpeta:not([hidden]) { display: block; }
   #abrir { order: 0; } #nombre { order: 1; } #controles .paginas { order: 2; } #buscar { order: 3; } #verPanel { order: 4; } #masOpciones { order: 5; } #guardar { order: 6; }
   #estado > *, #estado .isla > * { order: 3; flex: none; }
   #escala { order: 1 !important; } #estado .zoom { order: 2 !important; }
@@ -421,6 +428,12 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
 .plano, #listaHallar button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .cabPlano { display: flex; align-items: center; gap: 4px; min-height: 32px; margin-top: 6px; padding-left: 8px; font-size: 12px; font-weight: 600; color: var(--suave); }
 .cabPlano span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cabCarpeta { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 8px; padding: 0 8px 0 4px; border-color: transparent; font-weight: 600; text-align: left; }
+.cabCarpeta:first-child { margin-top: 0; }
+.cabCarpeta svg { flex: none; width: 16px; height: 16px; color: var(--suave); transition: transform .12s; }
+.cabCarpeta[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.cabCarpeta span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cabCarpeta small { font-size: 12px; font-weight: 400; color: var(--suave); font-variant-numeric: tabular-nums; }
 .plano { display: flex; align-items: center; gap: 0; border-radius: 6px; }
 .plano:hover { background: var(--encima); }
 .plano.actual { background: var(--activo); }
@@ -439,7 +452,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
 .piePlanos { display: grid; gap: 6px; margin-top: 6px; }
 .conTexto { display: flex; align-items: center; gap: 8px; padding-left: 8px; font-size: 13px; text-align: left; }
 .conTexto svg { color: var(--suave); }
-#archivoConjunto { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+#archivoConjunto, #archivoCarpeta { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
 #capaZona { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / .06); }
 #capaZona i { position: absolute; border: 1.5px dashed var(--acento); background: color-mix(in srgb, var(--acento) 14%, transparent); pointer-events: none; }
 
@@ -495,6 +508,8 @@ body:not(.ladoEntero) #atrasLado { display: none; }
 #barraCarga { grid-column: 1 / -1; width: 100%; min-width: 180px; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--linea); accent-color: var(--acento); }
 #barraCarga::-webkit-progress-bar { background: var(--linea); }
 #barraCarga::-webkit-progress-value { background: var(--acento); transition: inline-size .2s; }
+#barraCarga:indeterminate::-webkit-progress-bar { background: var(--acento); }
+#barraCarga:indeterminate { opacity: .55; animation: latir 1s ease-in-out infinite alternate; }
 #barraCarga::-moz-progress-bar { background: var(--acento); }
 @media (min-width: 761px) { body:has(#panel:not([hidden])) #carga { right: 300px; } }
 @media (max-width: 760px) { #carga { bottom: 10px; } }
@@ -502,7 +517,7 @@ body:not(.ladoEntero) #atrasLado { display: none; }
 #vista, #vistaLado { overflow: hidden; }
 @keyframes salir { from { opacity: 0; } }
 @keyframes pasar { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
-@media (prefers-reduced-motion: reduce) { .pintando::before { width: 100%; opacity: .6; animation: salir .2s .5s backwards; } #barraCarga::-webkit-progress-value { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pintando::before { width: 100%; opacity: .6; animation: salir .2s .5s backwards; } #barraCarga::-webkit-progress-value { transition: none; } #barraCarga:indeterminate { animation: none; } }
 /* Miniatura de una hoja, al pasar por encima en una lista. */
 #mini { position: fixed; z-index: 21; padding: 6px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); pointer-events: none; }
 #mini[hidden] { display: none; }
@@ -515,7 +530,7 @@ body:not(.ladoEntero) #atrasLado { display: none; }
 #rotuloMini span:empty { display: none; }
 #rotuloMini b { font-weight: 600; }
 #rotuloMini small { font-size: 12px; color: var(--suave); }
-.estrecho #barra .extras, .estrecho #verTiempos, .estrecho #nombre { display: none; }
+.estrecho #abrirCarpeta#abrirCarpeta, .estrecho #barra .extras, .estrecho #verTiempos, .estrecho #nombre { display: none; }
 .estrecho #controles { padding-left: 4px; }
 /* (la de al lado se cierra con su aspa, y se avanza con Alt+→) */
 .minimo :is(#adelante, #dividir) { display: none; }

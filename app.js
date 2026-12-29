@@ -1,8 +1,9 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=38";
-import { crearBuscador } from "./buscar.js?v=38";
-import { crearExtras } from "./extras.js?v=38";
-import { crearConjunto } from "./conjunto.js?v=38";
+import { crearHerramientas } from "./herramientas.js?v=39";
+import { crearBuscador } from "./buscar.js?v=39";
+import { crearExtras } from "./extras.js?v=39";
+import { crearConjunto } from "./conjunto.js?v=39";
+import { deCarpetas, deLista, esPdf, ordenar } from "./carpetas.js?v=39";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -24,7 +25,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=38";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=39";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -69,7 +70,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=38", { type: "module" });
+  const w = new Worker("worker.js?v=39", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() }, avisan = new WeakSet();
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -695,6 +696,8 @@ function deVista(p, u, v) {
   return g === 90 ? [x0 + v, y0 + u] : g === 180 ? [x1 - u, y0 + v] : g === 270 ? [x1 - v, y1 - u] : [x0 + u, y1 - v];
 }
 
+// (en los iPhone y iPad de antes de iOS 18.4 no se pueden elegir carpetas)
+const CON_CARPETAS = !!window.showDirectoryPicker || "webkitdirectory" in HTMLInputElement.prototype;
 const api = {
   instalable: () => !!instalacion,
   instalar: () => instalar(),
@@ -747,6 +750,7 @@ const api = {
   exportarTrabajo: () => herr.exportarTrabajo(), importarTrabajo: () => herr.importarTrabajo(),
   reabrir: () => disco?.reabrir(),
   menu: (...a) => herr.menu(...a),
+  elegirCarpeta: (sumar) => elegirCarpeta(sumar), conCarpetas: CON_CARPETAS,
   crearWorker, modulo, pedirClave, abrirArchivo, tableta: TABLETA, movil: MOVIL,
   original: (f) => herr.original(f),
   get marcas() { return herr.marcas; },
@@ -817,11 +821,14 @@ async function elegir() {
   abrirVarios(await Promise.all(M.map((m) => m.getFile())), M);
 }
 let apertura = 0;
-/** El primero (por nombre) se abre; los demás quedan en el mismo conjunto de planos.
- *  Si no se puede abrir, se prueba con el siguiente. */
-async function abrirVarios(archivos, mangos = []) {
-  const L = archivos.map((f, i) => [f, mangos[i] ?? null]).sort((a, b) => a[0].name.localeCompare(b[0].name, "es", { numeric: true }));
+/** El primero (por carpeta y nombre) se abre; los demás quedan en el mismo conjunto de planos.
+ *  Si no se puede abrir, se prueba con el siguiente. `faltan`: carpetas que no se han podido leer.
+ *  `nuevo`: aunque alguno ya estuviera en el conjunto abierto, se empieza otro. */
+async function abrirVarios(archivos, mangos = [], faltan = [], nuevo = archivos.length > 1) {
+  const L = ordenar(archivos.map((f, i) => [f, mangos[i] ?? null]));
   if (!L.length) return;
+  dejarDeBuscar();
+  if (nuevo) conj.vaciar();
   const esta = ++apertura, fallidos = [];
   while (L.length) {
     const [f, m] = L.shift();
@@ -830,8 +837,76 @@ async function abrirVarios(archivos, mangos = []) {
     if (doc) break;
     fallidos.push(f.name);
   }
-  if (doc && (L.length || fallidos.length)) conj.anadir(L.map((x) => x[0]), L.map((x) => x[1]), fallidos);
+  if (doc && (L.length || fallidos.length || faltan.length)) conj.anadir(L.map((x) => x[0]), L.map((x) => x[1]), fallidos, faltan);
 }
+
+// ---------- Carpetas, y lo que se suelta con planos abiertos ----------
+
+const MUCHOS = 200; // a partir de aquí se pregunta: puede que la carpeta no fuera esa
+/** Elegir una carpeta: se abren todos sus planos, también los de las subcarpetas; con `sumar`, se añaden a los que hay. */
+async function elegirCarpeta(sumar = false) {
+  const aMano = () => { $("archivoCarpeta").dataset.sumar = sumar ? "si" : ""; $("archivoCarpeta").click(); };
+  if (!CON_CARPETAS) return;
+  if (!window.showDirectoryPicker) return aMano();
+  let d;
+  try { d = await showDirectoryPicker({ id: "planos", mode: "read" }); } catch (e) {
+    if (e.name !== "AbortError") aMano(); // no lo permite la empresa: como siempre
+    return;
+  }
+  const r = await reunir([{ nombre: d.name, mango: d }]);
+  if (r) llegan(r, d.name, sumar ? "sumar" : "abrir");
+}
+let busqueda = 0;
+function dejarDeBuscar() { busqueda++; conj.buscando(null); }
+/** Busca los PDF de las carpetas `D`, diciendo cuántos van. Devuelve null si se deja con Esc o se abre otra cosa. */
+async function reunir(D) {
+  const esta = ++busqueda, sigue = () => esta === busqueda;
+  let n = 0;
+  const tecla = (e) => { if (e.key !== "Escape" || !sigue()) return; e.preventDefault(); e.stopPropagation(); dejarDeBuscar(); avisar("Búsqueda cancelada.", 2500); };
+  addEventListener("keydown", tecla, true);
+  avisar();
+  conj.buscando(0);
+  try {
+    const r = await deCarpetas(D, (k) => { n += k; if (sigue()) conj.buscando(n); }, sigue);
+    return sigue() ? r : null;
+  } finally {
+    removeEventListener("keydown", tecla, true);
+    if (sigue()) conj.buscando(null);
+  }
+}
+/** Planos que llegan de una carpeta o de lo que se suelta. `que`: "abrir", "sumar" o "preguntar" (si ya hay alguno abierto). */
+async function llegan({ L, faltan }, carpeta, que) {
+  const n = L.length, F = L.map((x) => x[0]), M = L.map((x) => x[1]), num = (k) => k.toLocaleString("es"), hay = conj.tamano;
+  if (!n) return avisar(carpeta ? `En «${carpeta}» no hay ningún PDF${faltan.length ? " que se pueda leer" : ", tampoco en sus subcarpetas"}.` : "Ahí no hay ningún PDF.", 5000);
+  if (!hay) que = "abrir";
+  if (que === "preguntar") {
+    const ya = conj.repetidos(F), uno = n === 1, abierto = hay === 1 ? `Ahora tienes abierto «${conj.principalEs}».` : `Ahora tienes abierto un conjunto de ${num(hay)} planos.`;
+    que = await preguntar(carpeta ? `«${carpeta}» tiene ${uno ? "un plano" : `${num(n)} planos`}` : uno ? `«${F[0].name}»` : `Has soltado ${num(n)} planos`,
+      `${abierto} ¿${uno ? "Lo añado" : "Los añado"} o ${hay === 1 ? "lo" : "los"} reemplazo?${!ya ? "" : ya === n ? ` ${uno ? "Este plano ya está" : "Todos están ya"} entre los abiertos.` : ` ${ya === 1 ? "Uno ya está y no se repetirá" : `${num(ya)} ya están y no se repetirán`}.`}`,
+      [["Cancelar", ""], ["Reemplazar", "abrir"], ["Añadir al conjunto", "sumar"]]);
+  } else if (n > MUCHOS) {
+    que = await preguntar(`«${carpeta}» tiene ${num(n)} planos`, "Son muchos y tardarán en cargarse. ¿Los abro todos?", [["Cancelar", ""], [que === "sumar" ? "Añadir todos" : "Abrir todos", que]]);
+  }
+  if (!que) return;
+  if (que === "sumar" && conj.tamano) return conj.anadir(F, M, null, faltan);
+  abrirVarios(F, M, faltan, true);
+}
+let responder = null;
+/** Pregunta con un botón por respuesta: [[texto, valor], …]; el último es el que se espera. Esc: "". */
+function preguntar(titulo, texto, botones) {
+  const d = $("dlgPlanos");
+  responder?.(""); // si se suelta otra cosa con la pregunta a la vista, vale lo último
+  $("tituloPlanos").textContent = titulo;
+  $("textoPlanos").textContent = texto;
+  const B = botones.map(([t, valor], i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => responder?.(valor); if (i === botones.length - 1) b.className = "principal"; return b; });
+  $("botonesPlanos").replaceChildren(...B);
+  return new Promise((ok) => {
+    responder = (r) => { responder = null; if (d.open) d.close(); ok(r); };
+    d.showModal();
+    B.at(-1).focus();
+  });
+}
+$("dlgPlanos").addEventListener("close", () => { if (!$("dlgPlanos").open) responder?.(""); });
 
 // ---------- Aplicación instalada ----------
 // Funciona sin conexión y, instalada desde Edge o Chrome, Windows la ofrece en
@@ -855,24 +930,44 @@ async function instalar() {
 }
 $("instalar").onclick = instalar;
 $("abrir").onclick = elegir;
+for (const id of ["abrirCarpeta", "inicioCarpeta"]) { $(id).hidden = !CON_CARPETAS; $(id).onclick = () => elegirCarpeta(); }
+$("archivoCarpeta").onchange = (e) => {
+  const F = [...e.target.files], sumar = e.target.dataset.sumar === "si";
+  e.target.value = "";
+  if (F.length) llegan(deLista(F), F[0].webkitRelativePath.split("/")[0], sumar ? "sumar" : "abrir");
+};
 $("archivo").onchange = (e) => { const F = [...e.target.files]; e.target.value = ""; abrirVarios(F); };
 addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("soltar"); });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("soltar"); });
 addEventListener("drop", (e) => {
   e.preventDefault();
   document.body.classList.remove("soltar");
+  // (hay que pedirlo dentro del suceso: después, lo soltado ya no está)
+  const I = [...e.dataTransfer.items].filter((x) => x.kind === "file"), E = I.map((x) => x.webkitGetAsEntry?.() ?? null), mangos = I.map((x) => Promise.race([Promise.resolve(x.getAsFileSystemHandle?.()).catch(() => null), new Promise((ok) => setTimeout(ok, 1500, null))])); // (si el navegador no contesta, sin él)
+  const sumar = !!e.target.closest?.("#lateral"); // en la lista de planos no hay duda
+  if (E.some((x) => x?.isDirectory)) return soltarCarpetas(E, I.map((x) => x.getAsFile()), mangos, sumar);
   const F = [...e.dataTransfer.files], deTrabajo = (x) => /\.json$/i.test(x.name), f = F.filter((x) => !deTrabajo(x)), t = F.find(deTrabajo);
   // El trabajo de otro equipo; si viene junto con su plano, se pone al abrirlo.
   if (t && !f.length) return herr.leerTrabajo(t);
   if (t) { cerrar(); volverAlInicio(); herr.leerTrabajo(t).then(() => abrirArchivo(f[0])); return; }
   // Con un plano abierto, las imágenes que se sueltan se ponen encima.
   if (doc && f.length && f.every((x) => /^image\//.test(x.type))) herr.ponerFotos(f);
-  else if (f[0]) {
-    // (hay que pedirlo dentro del suceso: después, lo soltado ya no está)
-    const alConjunto = doc && e.target.closest?.("#lado, #lateral"), M = [...e.dataTransfer.items].filter((x) => x.kind === "file").map((x) => Promise.resolve(x.getAsFileSystemHandle?.()).catch(() => null));
-    Promise.all(M).then((M) => { const m = f.map((_, i) => (M.length === f.length && M[i]?.kind === "file" ? M[i] : null)); if (alConjunto) conj.anadir(f, m); else abrirVarios(f, m); });
-  }
+  else if (f[0]) Promise.all(mangos).then((M) => {
+    const L = f.map((x, i) => [x, M.length === f.length && M[i]?.kind === "file" ? M[i] : null]);
+    if (!conj.tamano) return abrirVarios(L.map((x) => x[0]), L.map((x) => x[1]));
+    llegan({ L: ordenar(L.filter(([x]) => esPdf(x))), faltan: [] }, "", sumar ? "sumar" : "preguntar");
+  });
 });
+/** Se han soltado carpetas (y quizá también archivos sueltos). */
+async function soltarCarpetas(E, F, mangos, sumar) {
+  const M = await Promise.all(mangos), D = [], sueltos = [];
+  E.forEach((x, i) => {
+    if (x?.isDirectory) D.push({ nombre: x.name, entrada: x, mango: M[i]?.kind === "directory" ? M[i] : null });
+    else if (F[i] && esPdf(F[i])) sueltos.push([F[i], M[i]?.kind === "file" ? M[i] : null]);
+  });
+  const r = await reunir(D);
+  if (r) llegan({ L: ordenar([...sueltos, ...r.L]), faltan: r.faltan }, D.length === 1 && !sueltos.length ? D[0].nombre : "", sumar ? "sumar" : "preguntar");
+}
 
 // La rueda desplaza (Ctrl+rueda amplía), o amplía como en CAD si se elige así
 // en el menú del zoom (entonces se desplaza arrastrando con el botón central).
@@ -1041,7 +1136,7 @@ $("pagina").addEventListener("keydown", (e) => {
 
 addEventListener("keydown", (e) => {
   const c = e.ctrlKey || e.metaKey;
-  if (c && e.key.toLowerCase() === "o") { e.preventDefault(); return elegir(); }
+  if (c && e.key.toLowerCase() === "o") { e.preventDefault(); return e.shiftKey ? elegirCarpeta() : elegir(); }
   if (e.altKey && !c && doc && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !document.querySelector("dialog[open]")) { e.preventDefault(); return e.key === "ArrowLeft" ? conj.atras() : conj.adelante(); }
   if (c && e.shiftKey && e.key.toLowerCase() === "f" && doc) { e.preventDefault(); return conj.buscarEnTodos(); }
   if (c && e.key.toLowerCase() === "f" && doc) { e.preventDefault(); return buscador.abrir(); }
@@ -1095,7 +1190,7 @@ function atajo(e) {
 /** Lista de atajos, en un diálogo (tecla ? o F1, o el menú «⋯»). */
 function verAtajos() {
   const grupos = [
-    ["Archivo", [["Abrir un PDF", "Ctrl+O"], ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Guardar una copia", "Ctrl+Mayús+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
+    ["Archivo", [["Abrir un PDF, o varios", "Ctrl+O"], ...(CON_CARPETAS ? [["Abrir una carpeta de planos", "Ctrl+Mayús+O"]] : []), ["Guardar el PDF con las anotaciones", "Ctrl+S"], ["Guardar una copia", "Ctrl+Mayús+S"], ["Imprimir la hoja", "Ctrl+P"], ["Guardar la hoja como imagen", "Mayús+I"], ["Comparar con otra revisión", "Mayús+V"], ["Buscar texto", "Ctrl+F"], ["Copiar el texto seleccionado", "Ctrl+C"]]],
     ["Vista", [["Acercar / alejar", "+ / −"], ["Tamaño real", "1"], ["Ajustar al ancho", "2"], ["Página entera", "0"], ["Moverse", "Flechas"], ["Mover arrastrando (mantener)", "Espacio"], ["Página anterior / siguiente", "Ctrl+↑ / Ctrl+↓"], ["Primera / última página", "Inicio / Fin"], ["Girar la vista", "G / Mayús+G"], ["Hojas, índice y capas", "Mayús+H"], ["Mediciones y totales", "M"]]],
     ["Conjunto de planos", [["Referencias entre planos", "Mayús+L"], ["Pantalla dividida", "Mayús+B"], ["Buscar en todos los planos", "Ctrl+Mayús+F"], ["Volver / avanzar", "Alt+← / Alt+→"], ["Hoja anterior / siguiente", "Re Pág / Av Pág"], ["Cerrarla", "Esc"]]],
     ["Herramientas", herr.atajos()],

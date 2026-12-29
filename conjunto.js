@@ -1,7 +1,8 @@
 // Conjunto de planos: varios PDF que se leen juntos. Reconoce el código de cada hoja
 // y las referencias entre ellas, y las enseña en una segunda vista, al lado del plano.
-import { icono } from "./herramientas.js?v=38";
-import * as R from "./referencias.js?v=38";
+import { icono } from "./herramientas.js?v=39";
+import * as R from "./referencias.js?v=39";
+import { carpetaDe } from "./carpetas.js?v=39";
 
 const $ = (id) => document.getElementById(id);
 const cota = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -9,11 +10,12 @@ const crear = (t, clase, texto) => { const e = document.createElement(t); if (cl
 const boton = (ic, titulo, f) => { const b = crear("button", "ico"); b.type = "button"; b.innerHTML = icono(ic); b.title = titulo; b.setAttribute("aria-label", titulo.replace(/\s*\([^()]*\)$/, "")); b.onclick = f; return b; };
 const leer = (k, d) => { try { return JSON.parse(localStorage.getItem("visor-" + k)) ?? d; } catch { return d; } };
 const anotar = (k, x) => { try { localStorage.setItem("visor-" + k, JSON.stringify(x)); } catch { /* navegación privada */ } };
+const nombrar = (L) => L.slice(0, 3).join(", ") + (L.length > 3 ? ` y ${L.length - 3} más` : "");
 const varios = (n, uno, mas) => `${n.toLocaleString("es")} ${n === 1 ? uno : mas}`;
 const ZOOM_MIN = 0.02, ZOOM_MAX = 400, FOCO_MS = 3500, MAX_FILAS = 500;
 
 export function crearConjunto(v) {
-  // Un plano del conjunto: { id, nombre, archivo, pase, mango, n, cajas (con su giro propio),
+  // Un plano del conjunto: { id, nombre, carpeta, archivo, pase, mango, n, cajas (con su giro propio),
   // hojas: [texto de cada una], fichas: [{ codigo, titulo }], indice, motor }.
   let docs = [], base = null; // `base`: el que está abierto en la vista principal
   let siguiente = 1, reloj = 0, activo = false, leyendo = false, avisado = true, vistaDe = 0, codigos = null, sinLeer = [];
@@ -24,7 +26,7 @@ export function crearConjunto(v) {
 
   // ---------- Documentos y sus motores ----------
 
-  const nuevo = (archivo, pase, mango) => ({ id: siguiente++, nombre: archivo.name, archivo, pase, mango, n: 0, cajas: null, hojas: [], fichas: [], indice: [], motor: null, uso: 0 });
+  const nuevo = (archivo, pase, mango) => ({ id: siguiente++, nombre: archivo.name, carpeta: carpetaDe(archivo), archivo, pase, mango, n: 0, cajas: null, hojas: [], fichas: [], indice: [], motor: null, uso: 0 });
   const mismo = (d, f) => d.archivo === f || (d.nombre === f.name && d.archivo.size === f.size && d.archivo.lastModified === f.lastModified);
   const propias = (d) => leer(d.guardado, null) ?? {};
   const apuntar = (d, x) => { const q = { ...propias(d), ...x }; anotar(d.guardado, q); };
@@ -107,15 +109,22 @@ export function crearConjunto(v) {
   function vaciar() { for (const d of docs) soltar(d); docs = []; base = null; cual++; tandas = 0; $("carga").hidden = true; codigos = null; pasos = []; luego = []; flechas(); olvidarMinis(); cerrarLado(); cerrarHallazgos(); }
 
   /** Añade PDF al conjunto, sin quitar el que se está viendo. */
-  async function anadir(archivos, mangos = [], fallidos = null) {
+  async function anadir(archivos, mangos = [], fallidos = null, faltan = []) {
     // `fallidos`: los que no se han podido abrir antes que el principal, si se abren todos a la vez.
+    // `faltan`: carpetas de las que no se ha podido leer lo que hay.
     let hechos = 0;
     // Mientras se añaden se puede cambiar de plano, dibujar o lo que sea: solo se deja si se abre otro conjunto.
     const este = cual, F = archivos.map((f, i) => [f, mangos[i] ?? null]).filter(([f]) => (/\.pdf$/i.test(f.name) || f.type === "application/pdf") && !docs.some((x) => mismo(x, f)));
-    if (!F.length) { if (fallidos?.length) v.avisar(`No se pudo abrir ${fallidos.join(", ")}.`, 6000); return; }
+    if (!F.length) {
+      const no = [...fallidos ?? [], ...faltan];
+      if (no.length) v.avisar(`No se pudo leer ${nombrar(no)}.`, 6000);
+      else if (!fallidos && archivos.length) v.avisar(archivos.length > 1 ? "Esos planos ya están en el conjunto." : "Ese plano ya está en el conjunto.", 4000);
+      return;
+    }
     if (!tandas || tandaDe !== cual) { sinLeer = []; tandas = abiertos = porAbrir = 0; tandaDe = cual; }
     tandas++;
     if (fallidos) { sinLeer.push(...fallidos); abiertos += 1 + fallidos.length; porAbrir += 1 + fallidos.length; }
+    sinLeer.push(...faltan);
     porAbrir += F.length;
     progreso();
     try {
@@ -207,7 +216,7 @@ export function crearConjunto(v) {
     if (!avisado && activo && !tandas && v.doc) { // (si se está abriendo otro plano, después)
       avisado = true;
       const c = docs.reduce((s, d) => s + d.fichas.filter((f) => f?.codigo).length, 0), t = docs.some((d) => d.hojas.some((h) => h?.t.length));
-      const faltan = sinLeer.length ? ` No se ${sinLeer.length > 1 ? "pudieron" : "pudo"} leer ${sinLeer.slice(0, 3).join(", ")}${sinLeer.length > 3 ? ` y ${sinLeer.length - 3} más` : ""}.` : "";
+      const faltan = sinLeer.length ? ` No se ${sinLeer.length > 1 ? "pudieron" : "pudo"} leer ${nombrar(sinLeer)}.` : "";
       if (!t) v.avisar("Estos planos no llevan texto (son imágenes o letras dibujadas): las referencias no se pueden leer.", 7000);
       else if (!c) v.avisar("No se ha reconocido el código de las hojas. En «Planos» puedes señalar dónde está.", 7000);
       else v.avisar(`${varios(c, "hoja reconocida", "hojas reconocidas")}. Toca una referencia, o cualquier texto, para verlo al lado.${faltan}`, faltan ? 12000 : 5000);
@@ -302,7 +311,7 @@ export function crearConjunto(v) {
     const r = x.ref, de = { d: x.d, p: x.p, q: x.q, t: x.t, rotulo: x.rotulo ?? x.t, ventana };
     if (!r) return hallazgos(x.t, cx, cy, de);
     if (r.enlace) {
-      const a = r.enlace.a, d = docs.find((o) => o.nombre === a.n);
+      const a = r.enlace.a, d = docs.find((o) => o.nombre === a.n && o.carpeta === a.c) ?? docs.find((o) => o.nombre === a.n);
       if (!d) return v.avisar(`Ese enlace lleva a «${a.n}», que no está en el conjunto. Añádelo en «Planos».`, 6000);
       return llevar(d, Math.min(a.p, d.n - 1), { foco: a.q, de });
     }
@@ -530,7 +539,7 @@ export function crearConjunto(v) {
       }
     }
     caja.classList.toggle("cargando", !b);
-    $("rotuloMini").replaceChildren(crear("b", "", nombreDe(d, p)), crear("span", "", senas(d.fichas[p])), crear("small", "", d.nombre));
+    $("rotuloMini").replaceChildren(crear("b", "", nombreDe(d, p)), crear("span", "", senas(d.fichas[p])), crear("small", "", [etiqueta(d), d.nombre].filter(Boolean).join(" › ")));
     caja.hidden = false;
     const r = fila.getBoundingClientRect(), o = (fila.closest("#lateral, #hallazgos") ?? fila).getBoundingClientRect(), an = caja.offsetWidth, al = caja.offsetHeight;
     caja.style.left = cota(o.right + 8 + an <= innerWidth - 8 ? o.right + 8 : o.left - 8 - an, 8, Math.max(8, innerWidth - an - 8)) + "px";
@@ -600,7 +609,7 @@ export function crearConjunto(v) {
     $("filaHallar").hidden = true;
     $("rotuloHallar").textContent = codigo;
     $("cuentaHallar").textContent = `${varios(L.length, "hoja lleva", "hojas llevan")} este código`;
-    pintarFilas(L.map((x) => ({ ...x, sub: x.d.nombre, va: () => ir(x, null, de) })));
+    pintarFilas(L.map((x) => ({ ...x, sub: [etiqueta(x.d), x.d.nombre].filter(Boolean).join(" › "), va: () => ir(x, null, de) })));
     colocar(cx, cy);
   }
   $("textoHallar").addEventListener("input", () => { clearTimeout(hallReloj); hallReloj = setTimeout(hallar, 160); });
@@ -894,7 +903,7 @@ export function crearConjunto(v) {
     if (!o?.q) return;
     const ya = enlaceDe(o), E = (propias(o.d).enlaces ?? []).filter((e) => !(e.p === o.p && R.dentro(e.q, medio(o.q), 0.5)));
     const q3 = (q) => q.map((p) => p.map((x) => +x.toFixed(2)));
-    if (!ya) E.push({ p: o.p, q: q3(o.q), t: o.t, a: { n: L.d.nombre, p: L.p, q: L.foco ? q3(L.foco.q) : null } });
+    if (!ya) E.push({ p: o.p, q: q3(o.q), t: o.t, a: { n: L.d.nombre, ...(L.d.carpeta ? { c: L.d.carpeta } : null), p: L.p, q: L.foco ? q3(L.foco.q) : null } });
     apuntar(o.d, { enlaces: E });
     enPagina.delete(`${o.d.id}|${o.p}`);
     v.avisar(ya ? "Enlace quitado." : `«${o.t}» llevará siempre aquí.`, 2500);
@@ -1019,8 +1028,13 @@ export function crearConjunto(v) {
   mas.title = "Otros PDF del mismo proyecto: estructuras, instalaciones, detalles…";
   senala.title = "Marca con un recuadro dónde está el código en el cajetín, y se lee ahí en todas las hojas de este PDF";
   mas.onclick = () => elegirMas();
+  const masCarpeta = crear("button", "conTexto", "Añadir una carpeta");
+  masCarpeta.insertAdjacentHTML("afterbegin", icono("carpeta"));
+  masCarpeta.title = "Todos los planos de una carpeta y de sus subcarpetas";
+  masCarpeta.hidden = !v.conCarpetas;
+  masCarpeta.onclick = () => v.elegirCarpeta(true);
   senala.onclick = () => senalar();
-  pie.append(mas, senala);
+  pie.append(mas, masCarpeta, senala);
   raiz.append(filtro, aviso, filas, pie);
 
   function elegirMas() {
@@ -1039,7 +1053,16 @@ export function crearConjunto(v) {
     if (!$("hallazgos").hidden && !$("filaHallar").hidden && $("textoHallar").value.trim() && (n % 10 === 0 || n === t)) hallar();
   }
   /** Lo que falta por cargar, a la vista aunque la lista esté cerrada: primero se abren los PDF y luego se leen. */
+  let hallando = null; // cuántos PDF van, mientras se recorre una carpeta
+  function buscando(n) { hallando = n; progreso(); }
   function indicador(n, t) {
+    if (hallando !== null) {
+      $("carga").hidden = false;
+      $("textoCarga").textContent = v.tableta ? "Buscando planos" : "Buscando planos (Esc para dejarlo)";
+      $("cuentaCarga").textContent = hallando.toLocaleString("es");
+      $("barraCarga").removeAttribute("value");
+      return;
+    }
     const abre = tandas > 0, lee = !abre && leyendo && n < t && t > 1, c = $("carga");
     c.hidden = !abre && !lee;
     if (c.hidden) return;
@@ -1057,6 +1080,34 @@ export function crearConjunto(v) {
     let i = caja.firstChild;
     for (const n of nodos) if (n === i) i = i.nextSibling; else caja.insertBefore(n, i);
   }
+  /** La carpeta de un plano, sin la parte que es común a todos. */
+  function etiqueta(d) {
+    if (!d.carpeta) return "";
+    const T = d.carpeta.split("/"), raices = new Set(docs.filter((o) => o.carpeta).map((o) => o.carpeta.split("/", 1)[0]));
+    return (raices.size > 1 || T.length === 1 ? T : T.slice(1)).join(" › ");
+  }
+  /** Con planos de varias carpetas, cada una lleva su encabezado, que la pliega. */
+  const plegadas = new Set();
+  function porCarpetas(ya, hacer, filtrando) {
+    const C = new Map();
+    for (const d of docs) if (C.has(d.carpeta)) C.get(d.carpeta).push(d); else C.set(d.carpeta, [d]);
+    if (C.size < 2) return docs.flatMap(hacer);
+    return [...C].flatMap(([ruta, D]) => {
+      const F = D.flatMap(hacer);
+      if (!F.length) return [];
+      const c = ya(`carpeta|${ruta}`, () => {
+        const c = crear("button", "cabCarpeta"), t = crear("span"), n = crear("small");
+        c.innerHTML = icono("menu");
+        c.append(t, n);
+        c.onclick = () => { if (!plegadas.delete(ruta)) plegadas.add(ruta); lista(); };
+        c.poner = (e, k, abierta) => { if (t.textContent !== e) t.textContent = c.title = e; if (n.textContent !== k) n.textContent = k; c.setAttribute("aria-expanded", String(abierta)); };
+        return c;
+      });
+      const abierta = filtrando || !plegadas.has(ruta);
+      c.poner(etiqueta(D[0]) || "Sueltos", F.filter((x) => x.matches(".plano")).length.toLocaleString("es"), abierta);
+      return abierta ? [c, ...F] : [c];
+    });
+  }
   /** Las filas ya hechas: con cada plano que llega solo cambia lo que cambia. */
   let hechas = new Map();
   function lista() {
@@ -1070,7 +1121,7 @@ export function crearConjunto(v) {
     const viejas = hechas;
     hechas = new Map();
     const ya = (k, hacer) => { const n = viejas.get(k) ?? hacer(); hechas.set(k, n); return n; };
-    casar(filas, docs.flatMap((d) => {
+    casar(filas, porCarpetas(ya, (d) => {
       const F = [];
       for (let p = 0; p < d.n; p++) {
         if (F.length === MAX_FILAS) { F.push(crear("p", "nada", `Hay más de ${MAX_FILAS} hojas: usa el filtro.`)); break; }
@@ -1090,7 +1141,7 @@ export function crearConjunto(v) {
         return c;
       });
       return F.length ? [c, ...F] : [];
-    }));
+    }, !!f));
     if (mini && !mini.fila.isConnected) ocultarMini();
     marcada = "";
     marcarHoja();
@@ -1194,6 +1245,12 @@ export function crearConjunto(v) {
   $("verRefs").setAttribute("aria-pressed", String(activo));
 
   return {
+    /** Cuántos planos hay (o habrá, si se están abriendo), y cómo se llama el principal. */
+    get tamano() { return tandas > 0 ? Math.max(docs.length, porAbrir) : docs.length; },
+    get principalEs() { return base?.nombre ?? ""; },
+    /** Cuántos de `F` ya están. */
+    repetidos: (F) => F.filter((f) => docs.some((d) => mismo(d, f))).length,
+    buscando,
     principal, vaciar, anadir, elegirMas, cerrarLado: quitarLado, dividir, paso, atras, adelante, abrirEn, buscarEnTodos, poner, verPlanos,
     get activo() { return activo; },
     get abierto() { return abierto(); },
@@ -1227,7 +1284,7 @@ export function crearConjunto(v) {
     // Para las pruebas.
     enPantalla: (pt) => aPantalla(pt),
     textoDe(q) { const h = L.d?.hojas[L.p], i = h ? R.lineaEn(h, medio(q)) : -1; return i < 0 ? null : h.t[i]; },
-    estado: () => ({ docs: docs.map((d) => ({ nombre: d.nombre, n: d.n, fichas: d.fichas, motor: !!d.motor, enlaces: propias(d).enlaces ?? [] })), base: docs.indexOf(base), leyendo, L: { ...L, d: docs.indexOf(L.d) }, refs: (i, p) => referenciasDe(docs[i], p), pasos: pasos.length, luego: luego.length, minis: minis.size, foco1 }),
+    estado: () => ({ docs: docs.map((d) => ({ nombre: d.nombre, carpeta: d.carpeta, n: d.n, fichas: d.fichas, motor: !!d.motor, enlaces: propias(d).enlaces ?? [] })), base: docs.indexOf(base), leyendo, L: { ...L, d: docs.indexOf(L.d) }, refs: (i, p) => referenciasDe(docs[i], p), pasos: pasos.length, luego: luego.length, minis: minis.size, foco1 }),
   };
   // Lo que se dibuja en la vista principal se ve también al lado, sin repintar a cada fotograma.
   function verAnotaciones() {

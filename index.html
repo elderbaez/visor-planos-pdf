@@ -10,13 +10,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=38">
-<script src="arranque.js?v=38"></script>
+<link rel="stylesheet" href="estilos.css?v=39">
+<script src="arranque.js?v=39"></script>
 </head>
 <body>
 <header id="barra">
   <div id="islaIzq" class="isla">
     <button id="abrir" class="principal" title="Abrir PDF (Ctrl+O)" data-icono="abrir"><span class="txt">Abrir PDF</span></button>
+    <button id="abrirCarpeta" title="Abrir una carpeta con planos, también los de sus subcarpetas (Ctrl+Mayús+O)" aria-label="Abrir una carpeta" data-icono="carpeta"><span class="txt">Abrir carpeta</span></button>
     <div id="accesos" hidden>
       <span id="pasos" class="grupo" hidden>
         <button id="atras" class="ico" data-icono="atras" aria-label="Volver al plano de antes" title="Volver al plano de antes (Alt+←)"></button>
@@ -112,8 +113,9 @@
     <div id="riel" hidden><div id="pulgar"></div></div>
     <dl id="tiempos" hidden></dl>
     <section id="inicio">
-      <h1>Arrastra aquí un PDF, o varios</h1>
-      <p>o usa el botón Abrir. El archivo se procesa en tu equipo y no se envía a ningún sitio.</p>
+      <h1>Arrastra aquí tus planos, o una carpeta entera</h1>
+      <p>o usa los botones. Los archivos se procesan en tu equipo y no se envían a ningún sitio.</p>
+      <button id="inicioCarpeta">Abrir una carpeta</button>
       <button id="instalar" hidden>Instalar como aplicación</button>
     </section>
     <div id="carga" hidden><span id="textoCarga"></span><b id="cuentaCarga"></b><progress id="barraCarga" aria-labelledby="textoCarga"></progress></div>
@@ -283,6 +285,13 @@
     <div class="acciones"><button type="button" id="noTrabajo">Cancelar</button><button id="siTrabajo" value="sustituir">Solo lo del archivo</button><button id="sumarTrabajo" value="sumar" class="principal">Juntarlo todo</button></div>
   </form>
 </dialog>
+<dialog id="dlgPlanos" aria-labelledby="tituloPlanos" aria-describedby="textoPlanos">
+  <form method="dialog">
+    <h2 id="tituloPlanos"></h2>
+    <p id="textoPlanos"></p>
+    <div id="botonesPlanos" class="acciones"></div>
+  </form>
+</dialog>
 <dialog id="dlgFoto" aria-label="Foto de la observación">
   <form method="dialog">
     <img id="fotoGrande" alt="Foto de la observación">
@@ -297,10 +306,11 @@
   </form>
 </dialog>
 <input id="archivoConjunto" type="file" accept="application/pdf,.pdf" multiple tabindex="-1" aria-hidden="true">
+<input id="archivoCarpeta" type="file" webkitdirectory multiple tabindex="-1" aria-hidden="true">
 <input id="archivo" type="file" accept="application/pdf,.pdf" multiple tabindex="-1" aria-hidden="true">
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <input id="archivoFoto" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=38"></script>
+<script type="module" src="app.js?v=39"></script>
 </body>
 </html>
