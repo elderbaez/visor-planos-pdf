@@ -1,7 +1,7 @@
 // Conjunto de planos: varios PDF que se leen juntos. Reconoce el código de cada hoja
 // y las referencias entre ellas, y las enseña en una segunda vista, al lado del plano.
-import { icono } from "./herramientas.js?v=37";
-import * as R from "./referencias.js?v=37";
+import { icono } from "./herramientas.js?v=38";
+import * as R from "./referencias.js?v=38";
 
 const $ = (id) => document.getElementById(id);
 const cota = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -17,6 +17,8 @@ export function crearConjunto(v) {
   // hojas: [texto de cada una], fichas: [{ codigo, titulo }], indice, motor }.
   let docs = [], base = null; // `base`: el que está abierto en la vista principal
   let siguiente = 1, reloj = 0, activo = false, leyendo = false, avisado = true, vistaDe = 0, codigos = null, sinLeer = [];
+  // `cual` cambia al empezar otro conjunto; lo que se está añadiendo: tandas en marcha, PDF abiertos y PDF en total.
+  let cual = 0, tandaDe = 0, tandas = 0, abiertos = 0, porAbrir = 0;
   let pasos = [], luego = [], turno = 0, foco1 = null; // lo que se ha ido viendo (para volver), y lo que se resalta en la principal
   const lienzo = $("lienzoLado"), ctx = lienzo.getContext("2d", { alpha: false });
 
@@ -35,15 +37,15 @@ export function crearConjunto(v) {
     if (d === base && v.movil) return { pedir: deGeo, estado: 0 };
     d.uso = ++reloj;
     if (!d.motor) {
-      const p = v.peticion, e = v.crearWorker(), pide = { tipo: "abrir", modulo: await v.modulo, archivo: d.archivo, clave: d.pase, maxMB: Math.min(p?.maxMB ?? 192, 192), maxMpx: p?.maxMpx ?? 24, textoJunto: false };
+      const p = v.peticion, e = v.crearWorker(), pide = { tipo: "abrir", modulo: await v.modulo, archivo: d.archivo, clave: d.pase, maxMB: Math.min(p?.maxMB ?? (v.movil ? 64 : 192), 192), maxMpx: p?.maxMpx ?? (v.movil ? 12 : 24), textoJunto: false };
       // El mismo PDF se ve igual que en la vista principal: con su giro y sus capas.
       if (d === base && p) Object.assign(pide, { archivo: p.archivo, clave: p.clave, giro: p.giro, capas: p.capas });
       if (d.motor) e.cerrar(); // otro se adelantó mientras se esperaba al motor
       else {
         const pedir = (m) => e.pedir({ ...m, avisa: true });
         d.motor = { cerrar: e.cerrar, pedir, abierto: pedir(pide) };
-        const max = v.movil ? 1 : v.tableta ? 2 : 4, abiertos = docs.filter((o) => o.motor && o !== d && o !== L.d).sort((a, b) => a.uso - b.uso);
-        while (abiertos.length > max - 1) soltar(abiertos.shift());
+        const max = v.movil ? 1 : v.tableta ? 2 : 4, usados = docs.filter((o) => o.motor && o !== d && o !== L.d).sort((a, b) => a.uso - b.uso);
+        while (usados.length > max - 1) soltar(usados.shift());
       }
     }
     const m = d.motor, r = await m.abierto;
@@ -87,6 +89,8 @@ export function crearConjunto(v) {
       olvidarMinis();
       d = nuevo(archivo, pase, mango);
       docs = [d];
+      cual++;
+      tandas = 0;
       codigos = null;
     } else { soltar(d); if (base && base !== d) soltar(base); d.pase = pase; d.mango = mango ?? d.mango; }
     base = d;
@@ -100,37 +104,47 @@ export function crearConjunto(v) {
     flechas();
     if (hacenFalta()) leerTodo();
   }
-  function vaciar() { for (const d of docs) soltar(d); docs = []; base = null; codigos = null; pasos = []; luego = []; flechas(); olvidarMinis(); cerrarLado(); cerrarHallazgos(); }
+  function vaciar() { for (const d of docs) soltar(d); docs = []; base = null; cual++; tandas = 0; $("carga").hidden = true; codigos = null; pasos = []; luego = []; flechas(); olvidarMinis(); cerrarLado(); cerrarHallazgos(); }
 
   /** Añade PDF al conjunto, sin quitar el que se está viendo. */
-  async function anadir(archivos, mangos = []) {
+  async function anadir(archivos, mangos = [], fallidos = null) {
+    // `fallidos`: los que no se han podido abrir antes que el principal, si se abren todos a la vez.
     let hechos = 0;
-    const antes = base;
-    sinLeer = [];
-    for (const [i, f] of archivos.entries()) {
-      if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") continue;
-      if (docs.some((x) => mismo(x, f))) continue;
-      v.avisar(`Abriendo ${f.name}…`);
-      const d = nuevo(f, "", mangos[i] ?? null);
-      let m = await motorDe(d);
-      while (m.estado === 1) {
-        soltar(d);
-        v.avisar();
-        const c = await v.pedirClave(d.pase !== "", f.name);
-        if (c === null) break;
-        d.pase = c;
-        m = await motorDe(d);
+    // Mientras se añaden se puede cambiar de plano, dibujar o lo que sea: solo se deja si se abre otro conjunto.
+    const este = cual, F = archivos.map((f, i) => [f, mangos[i] ?? null]).filter(([f]) => (/\.pdf$/i.test(f.name) || f.type === "application/pdf") && !docs.some((x) => mismo(x, f)));
+    if (!F.length) { if (fallidos?.length) v.avisar(`No se pudo abrir ${fallidos.join(", ")}.`, 6000); return; }
+    if (!tandas || tandaDe !== cual) { sinLeer = []; tandas = abiertos = porAbrir = 0; tandaDe = cual; }
+    tandas++;
+    if (fallidos) { sinLeer.push(...fallidos); abiertos += 1 + fallidos.length; porAbrir += 1 + fallidos.length; }
+    porAbrir += F.length;
+    progreso();
+    try {
+      for (const [f, mango] of F) {
+        if (docs.some((x) => mismo(x, f))) { abiertos++; continue; }
+        const d = nuevo(f, "", mango);
+        let m = await motorDe(d);
+        while (m.estado === 1) {
+          soltar(d);
+          v.avisar();
+          const c = await v.pedirClave(d.pase !== "", f.name);
+          if (c === null) break;
+          d.pase = c;
+          m = await motorDe(d);
+        }
+        if (este !== cual) return soltar(d);
+        abiertos++;
+        if (m.estado || !m.r.paginas) { soltar(d); if (m.estado !== 1) sinLeer.push(f.name), v.avisar(`No se pudo abrir ${f.name}. ${m.r?.error ?? ""}`, 6000); progreso(); continue; }
+        d.n = m.r.paginas;
+        const o = await v.original(f);
+        if (este !== cual) return soltar(d);
+        if (docs.some((x) => mismo(x, f))) { soltar(d); continue; } // lo ha puesto otra tanda
+        d.guardado = "ref:" + (o.claveDoc ?? `doc:${o.name}:${o.size}`);
+        docs.push(d);
+        hechos++;
+        lista();
       }
-      if (base !== antes) return soltar(d);
-      if (m.estado || !m.r.paginas) { soltar(d); if (m.estado !== 1) sinLeer.push(f.name), v.avisar(`No se pudo abrir ${f.name}. ${m.r?.error ?? ""}`, 6000); continue; }
-      d.n = m.r.paginas;
-      const o = await v.original(f);
-      d.guardado = "ref:" + (o.claveDoc ?? `doc:${o.name}:${o.size}`);
-      docs.push(d);
-      hechos++;
-      lista();
-    }
-    if (hechos) { v.avisar(); avisado = false; poner(true); leerTodo(); }
+    } finally { if (este === cual) { tandas--; progreso(); } }
+    if (hechos) { avisado = false; poner(true); leerTodo(); }
   }
   function quitar(d) {
     if (L.d === d) cerrarLado();
@@ -157,13 +171,14 @@ export function crearConjunto(v) {
     try {
       for (;;) {
         // Primero, el plano abierto; y dentro de él, la hoja que se ve.
-        // Mientras se mide o se dibuja, su motor es para el imán: se leen los demás y luego se espera.
+        // Mientras se mide o se dibuja, su motor es para el imán: se leen antes los demás, y él con otro.
         const quedan = [base, ...docs.filter((x) => x !== base)].filter((x) => x && !x.fallo && (!x.cajas || x.hechas !== x.n));
         if (!quedan.length) { identificarSueltas(); break; }
-        const usado = !["mano", "recuadro", "seltexto"].includes(v.herramienta), d = usado ? quedan.find((x) => x !== base) : quedan[0];
-        if (!d) { await new Promise((ok) => setTimeout(ok, 500)); continue; }
+        // En el teléfono no hay otro motor, y entonces sí se espera.
+        const usado = !["mano", "recuadro", "seltexto"].includes(v.herramienta), d = (usado || !v.doc ? quedan.find((x) => x !== base) : null) ?? quedan[0];
         if (d === base && !v.doc) break; // se está abriendo: al acabar se vuelve a llamar
-        const m = await lector(d), cajas = m.estado ? !!m.r?.soltado && null : await leerCajas(d);
+        if (d === base && usado && v.movil) { await new Promise((ok) => setTimeout(ok, 500)); continue; }
+        const m = await (usado ? motorDe(d) : lector(d)), cajas = m.estado ? !!m.r?.soltado && null : await leerCajas(d);
         if (cajas === null) continue;
         if (!cajas) { d.fallo = true; sinLeer.push(d.nombre); continue; }
         if (!d.pedido) {
@@ -189,7 +204,7 @@ export function crearConjunto(v) {
     } finally { leyendo = false; }
     lista();
     adelantar();
-    if (!avisado && activo) {
+    if (!avisado && activo && !tandas && v.doc) { // (si se está abriendo otro plano, después)
       avisado = true;
       const c = docs.reduce((s, d) => s + d.fichas.filter((f) => f?.codigo).length, 0), t = docs.some((d) => d.hojas.some((h) => h?.t.length));
       const faltan = sinLeer.length ? ` No se ${sinLeer.length > 1 ? "pudieron" : "pudo"} leer ${sinLeer.slice(0, 3).join(", ")}${sinLeer.length > 3 ? ` y ${sinLeer.length - 3} más` : ""}.` : "";
@@ -328,9 +343,12 @@ export function crearConjunto(v) {
     $("atras").disabled = $("atrasLado").disabled = !pasos.length;
     $("adelante").disabled = !luego.length;
   }
+  let espera = 0;
   async function deshacerPaso(atras) {
     const ahora = foto();
     let va;
+    // Aún no se había salido de aquí: basta con no ir.
+    if (atras && espera === turno && ahora && pasos.length && iguales(pasos.at(-1), ahora)) { turno++; pasos.pop(); flechas(); return; }
     // Los pasos que dejan todo como está no cuentan.
     do va = (atras ? pasos : luego).pop(); while (va && ahora && iguales(va, ahora));
     if (va && ahora) (atras ? luego : pasos).push(ahora);
@@ -349,8 +367,10 @@ export function crearConjunto(v) {
     const t = ++turno;
     if (base !== d || !v.doc) {
       // Si el archivo ya no está, se queda lo que hay en vez de perder el conjunto.
+      espera = t;
       try { await d.archivo.slice(0, 1).arrayBuffer(); } catch { bmp?.close(); v.avisar(`No se puede leer ${d.nombre}: se ha movido, borrado o cambiado. Vuelve a añadirlo.`, 6000); return false; }
       if (t !== turno) { bmp?.close(); return false; }
+      espera = 0;
       await v.abrirArchivo(d.archivo, d.pase, d.mango, { p, bmp: bmp ?? await copiaMini(d, p), modo: modo || v.modo });
       if (t !== turno || base !== d || !v.doc) return false;
     } else bmp?.close();
@@ -392,7 +412,7 @@ export function crearConjunto(v) {
   function abrirEn(n, d, p, foco = null) {
     ocultarMini();
     if (v.movil) $("cerrarLateral").click();
-    if (n === 1 && d === base && v.doc && p === v.pagina() && !foco) return;
+    if (n === 1 && d === base && v.doc && p === v.pagina() && !foco) { if (espera === turno) turno++; return; } // (y ya no se va a otro)
     paso();
     if (n === 1) enUno(d, p, { foco }); else mostrar(d, p, { foco });
   }
@@ -478,7 +498,7 @@ export function crearConjunto(v) {
     adelantando = true;
     try {
       const vistos = new Set();
-      while ((activo || (raiz.isConnected && !$("lateral").hidden)) && !leyendo) {
+      while ((activo || (raiz.isConnected && !$("lateral").hidden)) && !leyendo && !tandas) {
         const x = docs.flatMap((d) => (d.fallo ? [] : Array.from({ length: d.n }, (_, p) => ({ d, p, k: claveMini(d, p) })))).find((x) => !vistos.has(x.k) && !minis.has(x.k));
         if (!x) break;
         // Primero, lo que se ha pedido ver.
@@ -638,7 +658,7 @@ export function crearConjunto(v) {
     abrirLado(true);
     medir(true);
     if (otra) olvidar();
-    Object.assign(L, { d, p, de, foco: foco ? { q: foco, t: performance.now() } : null });
+    Object.assign(L, { d, p, de, fallo: false, foco: foco ? { q: foco, t: performance.now() } : null });
     provisional();
     let c = await leerCajas(d);
     if (c === null) c = await leerCajas(d); // justo se cerraba su motor
@@ -716,9 +736,9 @@ export function crearConjunto(v) {
   }
   async function pedirPrevia() {
     const { d, p } = L, vv = v.vista, m = await motorDe(d), [w, h] = tamDe(d, p), zoom = 1000 / Math.max(w, h);
-    if (m.estado) return;
-    const r = await m.pedir({ tipo: "pintar", pagina: p, zoom, x: 0, y: 0, w: Math.max(1, Math.ceil(w * zoom)), h: Math.max(1, Math.ceil(h * zoom)), finas: v.finas });
+    const r = m.estado ? m.r ?? {} : await m.pedir({ tipo: "pintar", pagina: p, zoom, x: 0, y: 0, w: Math.max(1, Math.ceil(w * zoom)), h: Math.max(1, Math.ceil(h * zoom)), finas: v.finas });
     if (r.soltado) return L.d === d && L.p === p ? pedirPrevia() : undefined; // su motor se ha cerrado a medias
+    if (!r.bitmap && L.d === d && L.p === p) L.fallo = true, verLado();
     if (!r.bitmap) return void (L.d === d && L.p === p && v.avisar(`Esa hoja no se puede mostrar. ${r.error ?? ""}`, 5000));
     if (L.d !== d || L.p !== p || vv !== v.vista) return r.bitmap.close();
     L.previa?.bmp.close();
@@ -779,7 +799,9 @@ export function crearConjunto(v) {
       const x0 = cota(Math.floor(-x / k) - 1, 0, m.bmp.width), x1 = cota(Math.ceil((lienzo.width - x) / k) + 1, 0, m.bmp.width), y0 = cota(Math.floor(-y / k) - 1, 0, m.bmp.height), y1 = cota(Math.ceil((lienzo.height - y) / k) + 1, 0, m.bmp.height);
       if (x1 > x0 && y1 > y0) ctx.drawImage(m.bmp, x0, y0, x1 - x0, y1 - y0, x + x0 * k, y + y0 * k, (x1 - x0) * k, (y1 - y0) * k);
     };
-    if (L.previa && !cubre(L.nitida, zonaVisible())) pon(L.previa);
+    const nitida = cubre(L.nitida, zonaVisible());
+    $("vistaLado").classList.toggle("pintando", !nitida && !L.fallo);
+    if (L.previa && !nitida) pon(L.previa);
     if (L.nitida) pon(L.nitida);
     ctx.restore();
     if (L.d === base) v.anotacionesEn(ctx, lienzo, L.p, L.cam, dpr);
@@ -1011,12 +1033,33 @@ export function crearConjunto(v) {
 
   function progreso() {
     const n = leidas(), t = total();
+    indicador(n, t);
     aviso.textContent = n < t && leyendo ? `Leyendo las hojas… ${n} de ${t}` : docs.some((d) => d.hojas.some((h) => h?.t.length)) || !n ? "" : "Este PDF no lleva texto: el código se pone a mano, con el lápiz.";
     aviso.hidden = !aviso.textContent;
     if (!$("hallazgos").hidden && !$("filaHallar").hidden && $("textoHallar").value.trim() && (n % 10 === 0 || n === t)) hallar();
   }
+  /** Lo que falta por cargar, a la vista aunque la lista esté cerrada: primero se abren los PDF y luego se leen. */
+  function indicador(n, t) {
+    const abre = tandas > 0, lee = !abre && leyendo && n < t && t > 1, c = $("carga");
+    c.hidden = !abre && !lee;
+    if (c.hidden) return;
+    const [a, b] = abre ? [abiertos, porAbrir] : [n, t];
+    $("textoCarga").textContent = abre ? "Abriendo planos" : "Leyendo hojas";
+    $("cuentaCarga").textContent = `${a.toLocaleString("es")} de ${b.toLocaleString("es")}`;
+    $("barraCarga").max = 100;
+    // Abrir es la mitad del camino; leer, la otra.
+    $("barraCarga").value = Math.round((abre ? 0 : 50) + (50 * a) / Math.max(1, b));
+  }
+  /** Pone `nodos` dentro de `caja` sin tocar los que ya están en su sitio: un clic a medias no se pierde. */
+  function casar(caja, nodos) {
+    const van = new Set(nodos);
+    for (const h of [...caja.childNodes]) if (!van.has(h)) h.remove();
+    let i = caja.firstChild;
+    for (const n of nodos) if (n === i) i = i.nextSibling; else caja.insertBefore(n, i);
+  }
+  /** Las filas ya hechas: con cada plano que llega solo cambia lo que cambia. */
+  let hechas = new Map();
   function lista() {
-    ocultarMini();
     cabecera();
     progreso();
     if (!raiz.isConnected) return;
@@ -1024,43 +1067,61 @@ export function crearConjunto(v) {
     if (escribe) return;
     const p0 = v.doc ? v.pagina() : 0;
     losCodigos();
-    filas.replaceChildren(...docs.flatMap((d) => {
+    const viejas = hechas;
+    hechas = new Map();
+    const ya = (k, hacer) => { const n = viejas.get(k) ?? hacer(); hechas.set(k, n); return n; };
+    casar(filas, docs.flatMap((d) => {
       const F = [];
       for (let p = 0; p < d.n; p++) {
         if (F.length === MAX_FILAS) { F.push(crear("p", "nada", `Hay más de ${MAX_FILAS} hojas: usa el filtro.`)); break; }
         const x = d.fichas[p] ?? { codigo: "", titulo: "" };
         if (f && !R.llano(x.titulo).includes(f) && !(k && [x.codigo, ...(x.otros ?? [])].some((c) => R.clave(c).includes(k)))) continue;
-        F.push(fila(d, p, x));
+        const n = ya(`${d.id}|${p}`, () => fila(d, p));
+        n.poner();
+        F.push(n);
       }
       // Con un PDF por hoja, el nombre de cada uno solo haría la lista el doble de larga (está en la miniatura).
       if (docs.length < 2 || docs.every((o) => o.n === 1)) return F;
-      const c = crear("div", "cabPlano");
-      c.append(crear("span", "", d.nombre));
-      c.title = d.nombre;
-      if (d !== base) c.append(boton("cerrar", "Quitar del conjunto", () => quitar(d)));
+      const c = ya(`${d.id}|${d === base ? "base" : "cab"}`, () => {
+        const c = crear("div", "cabPlano");
+        c.append(crear("span", "", d.nombre));
+        c.title = d.nombre;
+        if (d !== base) c.append(boton("cerrar", "Quitar del conjunto", () => quitar(d)));
+        return c;
+      });
       return F.length ? [c, ...F] : [];
     }));
+    if (mini && !mini.fila.isConnected) ocultarMini();
     marcada = "";
     marcarHoja();
   }
-  function fila(d, p, x) {
-    const f = crear("div", "plano"), b = crear("button", "irPlano"), n = crear("i", "ventana");
+  function fila(d, p) {
+    const f = crear("div", "plano"), b = crear("button", "irPlano"), n = crear("i", "ventana"), cod = crear("b"), tit = crear("small");
+    const codigo = () => d.fichas[p]?.codigo ?? "";
     f.dataset.hoja = `${d.id}|${p}`;
-    b.append(crear("b", x.codigo ? "" : "sin", x.codigo || `Hoja ${p + 1}`), crear("small", "", senas(x) || (!d.hojas[p] ? "…" : d.hojas[p].t.length ? "Sin título" : "Sin texto que leer (imagen o letras dibujadas)")));
+    const dice = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+    f.poner = () => {
+      if (b.parentNode !== f) f.replaceChildren(...partes);
+      cod.className = codigo() ? "" : "sin";
+      dice(cod, codigo() || `Hoja ${p + 1}`);
+      dice(tit, senas(d.fichas[p] ?? { codigo: "", titulo: "" }) || (!d.hojas[p] ? "…" : d.hojas[p].t.length ? "Sin título" : "Sin texto que leer (imagen o letras dibujadas)"));
+    };
+    b.append(cod, tit);
     b.onclick = () => abrirEn(1, d, p);
     f.codigo = () => {
       const i = crear("input");
-      i.value = x.codigo; i.maxLength = 60; i.placeholder = "A-101"; i.setAttribute("aria-label", "Código de la hoja");
+      i.value = codigo(); i.maxLength = 60; i.placeholder = "A-101"; i.setAttribute("aria-label", "Código de la hoja");
       const listo = (si) => {
         i.onblur = null;
-        if (si && i.value.trim() !== x.codigo) { apuntar(d, { codigos: { ...propias(d).codigos, [p]: i.value.trim() } }); i.remove(); identificar(d); if (d.n === 1) identificarSueltas(); } else { i.remove(); lista(); }
+        if (si && i.value.trim() !== codigo()) { apuntar(d, { codigos: { ...propias(d).codigos, [p]: i.value.trim() } }); i.remove(); identificar(d); if (d.n === 1) identificarSueltas(); } else { i.remove(); lista(); }
       };
       i.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") listo(true); if (e.key === "Escape") listo(false); };
       i.onblur = () => listo(true);
       f.replaceChildren(i);
       i.focus(); i.select();
     };
-    f.append(b, n, boton("lapiz", "Cambiar el código", f.codigo), boton("ventana2", "Abrir en la ventana 2", () => abrirEn(2, d, p)));
+    const partes = [b, n, boton("lapiz", "Cambiar el código", f.codigo), boton("ventana2", "Abrir en la ventana 2", () => abrirEn(2, d, p))];
+    f.append(...partes);
     conMenu(f, d, p);
     return f;
   }

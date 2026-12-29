@@ -488,6 +488,21 @@ body { position: relative; }
 body:not(.ladoEntero) #atrasLado { display: none; }
 #pasos { flex: none; display: flex; }
 #pasos[hidden] { display: none; }
+/* Carga del conjunto (sale si dura más de un momento) y dibujo de la hoja. */
+#carga { position: absolute; z-index: 2; right: 10px; bottom: 66px; display: grid; grid-template-columns: auto auto; gap: 6px 14px; padding: 9px 12px 10px; border: 1px solid var(--borde-isla); border-radius: 10px; background: var(--isla); box-shadow: var(--sombra); font-size: 13px; pointer-events: none; animation: salir .2s .3s backwards; }
+#carga[hidden] { display: none; }
+#carga b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+#barraCarga { grid-column: 1 / -1; width: 100%; min-width: 180px; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--linea); accent-color: var(--acento); }
+#barraCarga::-webkit-progress-bar { background: var(--linea); }
+#barraCarga::-webkit-progress-value { background: var(--acento); transition: inline-size .2s; }
+#barraCarga::-moz-progress-bar { background: var(--acento); }
+@media (min-width: 761px) { body:has(#panel:not([hidden])) #carga { right: 300px; } }
+@media (max-width: 760px) { #carga { bottom: 10px; } }
+.pintando::before { content: ""; position: absolute; z-index: 5; top: 0; left: 0; width: 30%; height: 3px; border-radius: 0 2px 2px 0; background: var(--acento); pointer-events: none; animation: salir .2s .5s backwards, pasar 1.2s .5s ease-in-out infinite; }
+#vista, #vistaLado { overflow: hidden; }
+@keyframes salir { from { opacity: 0; } }
+@keyframes pasar { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
+@media (prefers-reduced-motion: reduce) { .pintando::before { width: 100%; opacity: .6; animation: salir .2s .5s backwards; } #barraCarga::-webkit-progress-value { transition: none; } }
 /* Miniatura de una hoja, al pasar por encima en una lista. */
 #mini { position: fixed; z-index: 21; padding: 6px; border: 1px solid var(--borde-isla); border-radius: 12px; background: var(--isla); box-shadow: var(--sombra); pointer-events: none; }
 #mini[hidden] { display: none; }

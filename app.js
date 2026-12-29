@@ -1,8 +1,8 @@
 // Visor: cámara, mosaicos y reparto de trabajo entre los workers.
-import { crearHerramientas } from "./herramientas.js?v=37";
-import { crearBuscador } from "./buscar.js?v=37";
-import { crearExtras } from "./extras.js?v=37";
-import { crearConjunto } from "./conjunto.js?v=37";
+import { crearHerramientas } from "./herramientas.js?v=38";
+import { crearBuscador } from "./buscar.js?v=38";
+import { crearExtras } from "./extras.js?v=38";
+import { crearConjunto } from "./conjunto.js?v=38";
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $("lienzo"), ctx = lienzo.getContext("2d", { alpha: false });
@@ -24,7 +24,7 @@ const CIEN = 96 / 72;        // 100 % = tamaño real a 96 ppp
 async function cargarMotor() {
   // Módulo mínimo con una instrucción SIMD: solo es válido donde existe.
   const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=37";
+  const url = (simd ? "motor.wasm" : "motor-basico.wasm") + "?v=38";
   try {
     return await WebAssembly.compileStreaming(fetch(url));
   } catch {
@@ -69,7 +69,7 @@ function cuantosWorkers(bytes) {
 }
 
 function crearWorker() {
-  const w = new Worker("worker.js?v=37", { type: "module" });
+  const w = new Worker("worker.js?v=38", { type: "module" });
   const e = { w, listo: false, ocupado: false, paginas: [], espera: new Map() }, avisan = new WeakSet();
   w.onmessage = ({ data }) => {
     const f = e.espera.get(data.id);
@@ -200,6 +200,7 @@ async function abrirArchivo(enDisco, clave = "", mango = null, desde = null) {
   $("nombre").textContent = archivo.name;
   document.title = archivo.name;
   if (!desde?.bmp) avisar("Abriendo…");
+  $("vista").classList.add("pintando");
   let mod;
   try { mod = await modulo; } catch (e) { volverAlInicio(); return sinMotor(e); }
   if (s !== sesion) return;
@@ -355,8 +356,10 @@ function volverAlInicio() {
   pedirDibujo();
 }
 
-function pedirClave(mal, nombre = "") {
+async function pedirClave(mal, nombre = "") {
   const d = $("dlgClave");
+  // De una en una: la pueden pedir el plano que se abre y los que se están añadiendo.
+  while (d.open) await new Promise((ok) => d.addEventListener("close", ok, { once: true }));
   $("textoClave").textContent = mal ? "Contraseña incorrecta. Prueba otra vez" : nombre ? `«${nombre}» pide contraseña` : "Este PDF pide contraseña";
   $("clave").value = "";
   d.returnValue = "no";
@@ -481,8 +484,11 @@ colorFondo.addEventListener("change", pedirDibujo);
 function dibujar() {
   ctx.fillStyle = colorFondo.matches ? "#1d2022" : "#d9dcdf";
   ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+  // Una raya fina arriba mientras falte algo por dibujar.
+  const falta = !!doc && !pintarHojas();
+  $("vista").classList.toggle("pintando", falta && !fallidas.size);
   if (!doc) return;
-  if (pintarHojas()) {
+  if (!falta) {
     medidas.nitido ??= performance.now() - medidas.inicio;
     if (desdeZoom !== null) { medidas.zoom = performance.now() - desdeZoom; desdeZoom = null; }
   }
@@ -810,12 +816,21 @@ async function elegir() {
   }
   abrirVarios(await Promise.all(M.map((m) => m.getFile())), M);
 }
-/** El primero (por nombre) se abre; los demás quedan en el mismo conjunto de planos. */
+let apertura = 0;
+/** El primero (por nombre) se abre; los demás quedan en el mismo conjunto de planos.
+ *  Si no se puede abrir, se prueba con el siguiente. */
 async function abrirVarios(archivos, mangos = []) {
   const L = archivos.map((f, i) => [f, mangos[i] ?? null]).sort((a, b) => a[0].name.localeCompare(b[0].name, "es", { numeric: true }));
   if (!L.length) return;
-  await abrirArchivo(L[0][0], "", L[0][1]);
-  if (doc && L.length > 1) conj.anadir(L.slice(1).map((x) => x[0]), L.slice(1).map((x) => x[1]));
+  const esta = ++apertura, fallidos = [];
+  while (L.length) {
+    const [f, m] = L.shift();
+    await abrirArchivo(f, "", m);
+    if (esta !== apertura) return; // se ha abierto otra cosa
+    if (doc) break;
+    fallidos.push(f.name);
+  }
+  if (doc && (L.length || fallidos.length)) conj.anadir(L.map((x) => x[0]), L.map((x) => x[1]), fallidos);
 }
 
 // ---------- Aplicación instalada ----------

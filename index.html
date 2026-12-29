@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f7f8f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2e31" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="estilos.css?v=37">
-<script src="arranque.js?v=37"></script>
+<link rel="stylesheet" href="estilos.css?v=38">
+<script src="arranque.js?v=38"></script>
 </head>
 <body>
 <header id="barra">
@@ -116,6 +116,7 @@
       <p>o usa el botón Abrir. El archivo se procesa en tu equipo y no se envía a ningún sitio.</p>
       <button id="instalar" hidden>Instalar como aplicación</button>
     </section>
+    <div id="carga" hidden><span id="textoCarga"></span><b id="cuentaCarga"></b><progress id="barraCarga" aria-labelledby="textoCarga"></progress></div>
     <p id="aviso" role="status" hidden></p>
     <button id="copiar" hidden></button>
     <div id="leyenda" hidden>
@@ -300,6 +301,6 @@
 <div id="menu" role="menu" hidden></div>
 <input id="archivoComparar" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
 <input id="archivoFoto" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-<script type="module" src="app.js?v=37"></script>
+<script type="module" src="app.js?v=38"></script>
 </body>
 </html>

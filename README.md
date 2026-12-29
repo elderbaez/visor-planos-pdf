@@ -30,6 +30,8 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   se abren al lado (la 2). Si el enlace se toca en la 2, ese plano pasa a la 1 y el enlazado queda en la 2. Con clic derecho
   en la lista (o dejando el dedo puesto) se elige la ventana. Las flechas de la cabecera (`Alt+←` y `Alt+→`, o los botones
   del ratón) vuelven por donde se ha venido, con las dos ventanas como estaban.
+- **Carga**: una píldora dice cuántos planos se han abierto y leído; mientras tanto ya se puede cambiar de plano, medir o
+  dibujar, y la carga sigue.
 - **Miniaturas**: al pasar el puntero por una hoja de la lista, o por un resultado de texto, sale su dibujo; en los
   resultados, con el sitio del texto señalado.
 - **Seleccionar y copiar texto**: herramienta debajo de la flecha (tecla S), y Ctrl+C.
