@@ -1,9 +1,12 @@
 // Antes de leer un plano se borra lo que no puede ser letra: marcos, muros, líneas de cota, los
 // círculos de las burbujas… Lo que queda suelto y del tamaño de una letra es lo que se lee.
 
+const CLARO = 48640, OSCURO = 25600; // lo que cuenta como tinta: más oscuro que 190; y la letra sobre un relleno gris, que 100
+const luz = (c) => (c & 255) * 77 + ((c >> 8) & 255) * 151 + ((c >> 16) & 255) * 28;
+
 /** Las piezas (dibujos de un solo trazo o que se tocan) de la imagen RGBA `px`, w × h:
  *  { n, X0, X1, Y } las tiras de píxeles oscuros y, de cada una, `de(i)`, su pieza { x0, x1, y0, y1, t (tinta) }. */
-function piezas(px, w, h) {
+function piezas(px, w, h, tinta = CLARO) {
   // Tiras seguidas de píxeles oscuros, unidas con las que tocan de la fila de arriba.
   let cabe = 1 << 16, n = 0, X0 = new Int32Array(cabe), X1 = new Int32Array(cabe), Y = new Int32Array(cabe), P = new Int32Array(cabe);
   const raiz = (i) => { while (P[i] !== i) i = P[i] = P[P[i]]; return i; };
@@ -12,10 +15,9 @@ function piezas(px, w, h) {
     const ini = n, f = y * w;
     let k = a0;
     for (let x = 0; x < w; x++) {
-      let c = px[f + x];
-      if ((c & 255) * 77 + ((c >> 8) & 255) * 151 + ((c >> 16) & 255) * 28 > 48640) continue; // más claro que 190
+      if (luz(px[f + x]) > tinta) continue;
       const x0 = x;
-      while (++x < w && (c = px[f + x], (c & 255) * 77 + ((c >> 8) & 255) * 151 + ((c >> 16) & 255) * 28 <= 48640));
+      while (++x < w && luz(px[f + x]) <= tinta);
       if (n === cabe) {
         cabe *= 2;
         const mas = (A) => { const B = new Int32Array(cabe); B.set(A); return B; };
@@ -28,12 +30,13 @@ function piezas(px, w, h) {
     }
     a0 = ini; a1 = n;
   }
-  // Caja y tinta de cada pieza.
+  // Caja, tinta y punto más oscuro de cada pieza.
   const C = new Map();
   for (let i = 0; i < n; i++) {
     const r = raiz(i);
     let c = C.get(r);
-    if (!c) C.set(r, c = { x0: X0[i], x1: X1[i], y0: Y[i], y1: Y[i], t: 0 });
+    if (!c) C.set(r, c = { x0: X0[i], x1: X1[i], y0: Y[i], y1: Y[i], t: 0, o: 255 });
+    for (let j = Y[i] * w + X0[i], f = j + X1[i] - X0[i]; j < f; j++) { const v = (px[j] >> 8) & 255; if (v < c.o) c.o = v; }
     if (X0[i] < c.x0) c.x0 = X0[i];
     if (X1[i] > c.x1) c.x1 = X1[i];
     c.y1 = Y[i];
@@ -43,19 +46,38 @@ function piezas(px, w, h) {
 }
 
 /** Borra (en blanco) cada pieza que mida más de `tope` píxeles. Los rellenos se dejan: pueden
- *  llevar letras blancas dentro. */
+ *  llevar letras blancas dentro.
+ *  Devuelve { Z, con }: las que quedan, con los puntos `P` de su borde (x, y seguidos), y la imagen con las
+ *  letras que se habían ido con lo borrado (solo para lo que va girado). */
 export function limpiar(px, w, h, tope) {
-  const { n, X0, X1, Y, C, de } = piezas(px, w, h);
+  const antes = px.slice(), { n, X0, X1, Y, C, de } = piezas(px, w, h);
   for (const c of C.values()) {
     const a = c.x1 - c.x0, b = c.y1 - c.y0 + 1;
     c.fuera = Math.max(a, b) > tope && !(Math.min(a, b) > tope / 5 && c.t > 0.45 * a * b);
+    c.P = Math.max(a, b) <= tope ? [] : null;
   }
   // Se borra con un píxel de más alrededor: el borde difuminado.
   for (let i = 0; i < n; i++) {
-    if (!de(i).fuera) continue;
+    const c = de(i);
+    c.P?.push(X0[i], Y[i], X1[i], Y[i], X0[i], Y[i] + 1, X1[i], Y[i] + 1);
+    if (!c.fuera) continue;
     const y = Y[i], a = Math.max(0, X0[i] - 1), b = Math.min(w, X1[i] + 1);
     for (let k = Math.max(0, y - 1); k <= Math.min(h - 1, y + 1); k++) px.fill(0xffffffff, k * w + a, k * w + b);
   }
+  const Q = [...C.values()].filter((c) => c.P);
+  if (![...C.values()].some((c) => c.fuera)) return { Z: Q, con: px };
+  // Letras negras que iban sobre un relleno gris, o pegadas a una línea más clara: vuelven, ellas solas.
+  // (Aparte: en una tabla vuelven también trozos de la cuadrícula, y estorban a lo que va derecho.)
+  const con = px.slice(), D = piezas(antes, w, h, OSCURO);
+  for (const c of D.C.values()) { const a = c.x1 - c.x0, b = c.y1 - c.y0 + 1; c.P = Math.max(a, b) <= tope && Math.max(a, b) > tope / 40 ? [] : null; }
+  for (let i = 0; i < D.n; i++) {
+    const c = D.de(i), x = D.X0[i], y = D.Y[i], f = y * w;
+    if (!c.P || luz(px[f + x]) <= OSCURO) continue; // (o no se había borrado)
+    c.P.push(x, y, D.X1[i], y, x, y + 1, D.X1[i], y + 1);
+    for (let j = x; j < D.X1[i]; j++) con[f + j] = antes[f + j];
+  }
+  for (const c of D.C.values()) if (c.P?.length) Q.push(c);
+  return { Z: Q, con };
 }
 
 /** Lo que no se ha sabido leer (`px` ya sin lo leído): cada grupo de piezas seguidas del tamaño de

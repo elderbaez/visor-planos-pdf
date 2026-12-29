@@ -1,6 +1,6 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=41";
-import { crearInforme, encuadre } from "./informe.js?v=41";
+import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=42";
+import { crearInforme, encuadre } from "./informe.js?v=42";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];

@@ -1,8 +1,8 @@
 // Los planos del conjunto, de corrido: al acabar uno empieza el siguiente, con una divisoria entre los dos
 // (y otra más marcada si cambia de carpeta). Solo el plano que se está viendo está abierto de verdad en la
 // vista principal; de los vecinos se enseña una imagen, y al llegar a uno se abre él sin que nada se mueva.
-import { icono } from "./herramientas.js?v=41";
-import { relativo } from "./referencias.js?v=41";
+import { icono } from "./herramientas.js?v=42";
+import { relativo } from "./referencias.js?v=42";
 
 const HUECO = 12;                       // entre las hojas de un PDF, en puntos (como en app.js)
 const DOC = 60, CARPETA = 116;          // alto de las divisorias, en px

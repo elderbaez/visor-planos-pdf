@@ -13,8 +13,9 @@ export function crearOcr(v, c) {
 
   let base = null;
   const abrirBase = () => (base ??= new Promise((ok, mal) => {
-    const r = indexedDB.open("visor-ocr", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("hojas");
+    // (2: desde que se leen los textos inclinados. Lo leído antes se olvida, para que se vuelva a ofrecer.)
+    const r = indexedDB.open("visor-ocr", 2);
+    r.onupgradeneeded = () => { if (r.result.objectStoreNames.contains("hojas")) r.result.deleteObjectStore("hojas"); r.result.createObjectStore("hojas"); };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => mal(r.error);
   }));
@@ -64,7 +65,7 @@ export function crearOcr(v, c) {
     let wasm, modelo;
     try { [wasm, modelo] = await piezas; } catch (e) { piezas = null; throw e; }
     lectores = Array.from({ length: CUANTOS }, () => {
-      const w = new Worker("lector.js?v=41", { type: "module" }), l = { libre: true, w };
+      const w = new Worker("lector.js?v=42", { type: "module" }), l = { libre: true, w };
       l.pedir = (m, t = []) => new Promise((ok) => {
         w.onmessage = ({ data }) => ok(data);
         w.onerror = (e) => ok({ error: e.message || "El lector se ha parado" });

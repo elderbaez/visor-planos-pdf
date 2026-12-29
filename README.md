@@ -31,8 +31,9 @@ Visor de PDF que funciona entero en el navegador: el archivo se procesa en tu eq
   copiar, para los códigos y referencias entre planos y para leer la escala; se recuerda en ese navegador y va, invisible,
   dentro del PDF guardado, para que otros programas también lo encuentren. Todo pasa en el equipo, en español, y el
   lector (unos 4 MB) solo se carga la primera vez que se usa. En un PC normal tarda alrededor de 1 segundo por hoja A4, 5 por
-  un A1 y 10 por un A0. Lee casi todo lo que está derecho y nítido; se le escapan los textos en vertical o inclinados dentro
-  de un plano (sobre todo cotas), los diminutos, los que tocan líneas y lo escrito a mano: conviene comprobar lo importante.
+  un A1 y 12 por un A0. Lee casi todo lo que está derecho y nítido, y también lo escrito en vertical o inclinado (cotas,
+  ejes, textos a lo largo de un muro), con el signo Ø. Se le escapan las cotas que una línea cruza o toca, las letras sueltas
+  de lado, los textos diminutos y lo escrito a mano: conviene comprobar lo importante.
 - **Códigos escritos de cualquier manera**: `A-101`, `A_101`, `A101` o `A 101` son el mismo, solo o dentro de otro texto
   (`2024_ARQ_A_101_R0.dwg`, «IE-01 - ALUMBRADO»). Se leen también las letras SHX de AutoCAD (las que deja como
   comentarios), los textos que el PDF dibuja en trozos y las fuentes sin tabla Unicode.
