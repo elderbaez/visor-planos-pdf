@@ -1,9 +1,9 @@
 // Worker que lee el texto de una imagen (OCR con Tesseract). Recibe trozos de
 // hoja ya pintados y devuelve los renglones, con la caja de cada palabra.
 import { createOCREngine, layoutFlags } from "./ocr/tesseract-wasm-0.11.0.js";
-import { limpiar, renglones } from "./limpiar.js?v=43";
-import { filas, recorte } from "./girados.js?v=43";
-import { esDiametro, diametros, juntar } from "./signos.js?v=43";
+import { limpiar, renglones } from "./limpiar.js?v=44";
+import { filas, recorte } from "./girados.js?v=44";
+import { esDiametro, diametros, juntar } from "./signos.js?v=44";
 
 let motor = null, wasm = null;
 

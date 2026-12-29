@@ -2,7 +2,7 @@
 // Se lee en este equipo, por trozos y en segundo plano. Lo leído se le da al motor como si fuera
 // texto del PDF: así se busca, se copia y sirve para las referencias entre planos. Queda guardado
 // en el navegador y, al guardar el PDF, va dentro (invisible).
-import { idiomaDe } from "./idioma.js?v=43";
+import { idiomaDe } from "./idioma.js?v=44";
 
 const $ = (id) => document.getElementById(id);
 const poco = (a) => a.letras < 60 && (a.imagen > 0.5 || (a.letras < 8 && (a.imagen > 0.25 || a.trazos > 400)));
@@ -76,7 +76,7 @@ export function crearOcr(v, c) {
     let wasm, modelo;
     try { [wasm, modelo] = await piezas; } catch (e) { piezas = null; throw e; }
     lectores = Array.from({ length: CUANTOS }, () => {
-      const w = new Worker("lector.js?v=43", { type: "module" }), l = { libre: true, w };
+      const w = new Worker("lector.js?v=44", { type: "module" }), l = { libre: true, w };
       l.pedir = (m, t = []) => new Promise((ok) => {
         w.onmessage = ({ data }) => ok(data);
         w.onerror = (e) => ok({ error: e.message || "El lector se ha parado" });

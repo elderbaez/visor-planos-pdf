@@ -76,8 +76,42 @@ export function limpiar(px, w, h, tope) {
     c.P.push(x, y, D.X1[i], y, x, y + 1, D.X1[i], y + 1);
     for (let j = x; j < D.X1[i]; j++) con[f + j] = antes[f + j];
   }
+  pegadas(antes, px, w, h, tope, Q);
   for (const c of D.C.values()) if (c.P?.length) Q.push(c);
   return { Z: Q, con };
+}
+
+/** Las letras que tocaban una línea se han ido con ella (la tilde de «ÇÃO» en el título de una tabla, lo
+ *  subrayado): se quita la línea sola y vuelve a `px` lo que queda, si sigue a otra letra, que si no
+ *  volverían también trozos de la cuadrícula. `antes`: la imagen sin limpiar; `S`: las piezas que quedaron. */
+function pegadas(antes, px, w, h, tope, S) {
+  const largo = Math.round(tope / 2), sin = antes.slice(), alto = new Int32Array(w);
+  for (let y = 0; y <= h; y++) for (let x = 0, f = y * w, r = 0; x <= w; x++) {
+    const negro = y < h && x < w && luz(antes[f + x]) <= OSCURO;
+    if (negro) r++; else { if (r >= largo) sin.fill(0xffffffff, f + x - r, f + x); r = 0; }
+    if (x === w) break;
+    if (negro) alto[x]++; else { if (alto[x] >= largo) for (let k = y - alto[x]; k < y; k++) sin[k * w + x] = 0xffffffff; alto[x] = 0; }
+  }
+  const E = piezas(sin, w, h, OSCURO), min = tope * 0.075, max = tope * 0.67, borrada = new Set();
+  for (let i = 0; i < E.n; i++) if (luz(px[E.Y[i] * w + E.X0[i]]) > CLARO) borrada.add(E.de(i));
+  const medida = (c) => { const a = c.x1 - c.x0, b = c.y1 - c.y0 + 1; return b >= min && b <= max && a <= 1.5 * b && a >= 0.2 * b && c.t > 0.12 * a * b && c.t < 0.93 * a * b; };
+  let F = [...borrada].filter(medida);
+  if (!F.length || F.length > 3000) return;
+  // Al lado de otra letra: igual de alta, en el mismo renglón y sin hueco.
+  const L = S.filter(medida), vuelven = new Set(), sigue = (c, s) => {
+    const b = c.y1 - c.y0 + 1, d = s.y1 - s.y0 + 1, m = Math.min(b, d), hueco = Math.max(c.x0 - s.x1, s.x0 - c.x1);
+    return hueco < 0.45 * m && hueco > -0.3 * m && Math.max(b, d) < 1.6 * m && Math.min(c.y1, s.y1) - Math.max(c.y0, s.y0) > 0.7 * m && (Math.abs(c.y1 - s.y1) < 0.2 * m || Math.abs(c.y0 - s.y0) < 0.15 * m);
+  };
+  for (let N = L; N.length;) { const M = F.filter((c) => N.some((s) => sigue(c, s))); for (const c of M) vuelven.add(c); F = F.filter((c) => !vuelven.has(c)); N = M; }
+  // (y su acento, si iba suelto)
+  const A = [...vuelven];
+  for (const c of borrada) { const b = c.y1 - c.y0 + 1, a = c.x1 - c.x0; if (!vuelven.has(c) && A.some((s) => { const d = s.y1 - s.y0 + 1, x = (c.x0 + c.x1) / 2; return b < 0.4 * d && b > 0.07 * d && a > 0.2 * d && a < 0.8 * d && c.t < 0.9 * a * b && x > s.x0 && x < s.x1 && c.y1 < s.y0 + 0.1 * d && s.y0 - c.y1 < 0.25 * d; })) vuelven.add(c); }
+  if (!vuelven.size) return;
+  // Con su borde difuminado.
+  for (let i = 0; i < E.n; i++) if (vuelven.has(E.de(i))) {
+    const a = Math.max(0, E.X0[i] - 1), b = Math.min(w, E.X1[i] + 1);
+    for (let y = Math.max(0, E.Y[i] - 1); y <= Math.min(h - 1, E.Y[i] + 1); y++) for (let x = a, f = y * w; x < b; x++) if (luz(sin[f + x]) < luz(px[f + x])) px[f + x] = sin[f + x];
+  }
 }
 
 /** Lo que no se ha sabido leer (`px` ya sin lo leído): cada grupo de piezas seguidas del tamaño de

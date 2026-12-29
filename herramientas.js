@@ -1,6 +1,6 @@
 // Medir, dibujar, contar y resaltar sobre el plano.
-import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=43";
-import { crearInforme, encuadre } from "./informe.js?v=43";
+import { PAPEL, PT_M, aSegmento, areaBruta, areaHuecos, bordeNube, cajaFija, cajaTexto, centro, chocan, contorno, contornoNube, cota, dentro, desfaseHasta, directriz, dist, esCaja, esNube, esRaya, ladosDe, largoArco, lineaDeCota, esquinas, fondoDe, fotoDe, grados, lupaDe, mapear, moverVertice, numero, puntosArco, recorrido, renglones, rgb, selloDe, simplificar, sitioRotulo, tablaDe, trazos, valor } from "./geometria.js?v=44";
+import { crearInforme, encuadre } from "./informe.js?v=44";
 
 const LUPA_RADIO = 78, LUPA_AUMENTO = 3; // ampliador que sigue al cursor
 const COLORES = ["#0b5cd5", "#d3222a", "#0e8a43", "#e07000", "#7a2fc4", "#111111", "#f4c84a", "#ffe600", "#7dea8b"];
@@ -780,7 +780,7 @@ export function crearHerramientas(v) {
     const crudo = v.aHoja(x, y);
     const pag = curso?.pag ?? gesto?.pag ?? crudo?.pag;
     if (pag == null) return null;
-    const { pt } = crudo?.pag === pag ? crudo : v.aHoja(x, y, pag);
+    const doc = v.doc, { pt } = crudo?.pag === pag ? crudo : v.aHoja(x, y, pag);
     const plano = { pag, pt, tipo: null, x, y };
     const movida = gesto?.id && lista.find((a) => a.id === gesto.id);
     if (movida ? ["detalle", "tabla", "foto"].includes(movida.tipo) || gesto.vertice == null : !precisa()) return plano;
@@ -817,6 +817,7 @@ export function crearHerramientas(v) {
       // Con orto, "cercano" no: sacaría el punto de su dirección.
       const pide = tipos & (fijo ? 7 : 15);
       const s = (pide || tipos & 48) && (await Promise.race([v.geo({ tipo: "iman", pagina: pag, x: pt[0], y: pt[1], r, tipos: pide }), new Promise((f) => setTimeout(f, espera))]));
+      if (v.doc !== doc) return null; // mientras tanto se ha cambiado de plano
       const k = s?.iman;
       if (k && k[2] >= 0 && k[2] < 3) return { pag, pt: [k[0], k[1]], tipo: k[2], x, y };
       if (k && k[2] === 3) linea = k;
@@ -917,7 +918,8 @@ export function crearHerramientas(v) {
   }
 
   // Los clics se atienden en orden aunque el imán tarde en contestar.
-  const enCola = (f) => (turno = turno.then(f).catch((e) => console.error(e)));
+  // (lo que se pulsó en un plano no se marca en otro, si se ha cambiado antes de que le toque)
+  const enCola = (f) => { const doc = v.doc; return (turno = turno.then(() => (v.doc === doc ? f() : null)).catch((e) => console.error(e))); };
 
   /** Devuelve false si el gesto no es para las herramientas (se mueve la hoja). */
   function abajo(e) {
